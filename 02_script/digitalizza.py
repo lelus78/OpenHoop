@@ -815,8 +815,22 @@ def strati(z, info):
             fill_col[o["colore"]] = max(fill_col.get(o["colore"], 0), o["px"])
     for o in info:
         if o["punto"] in ("satin", "satin_pieno") and not o["tocca_sfondo"] and fill_col.get(o["colore"], 0) > o["px"]:
+            # una LINEA chiusa tutta dentro una sola zona (bocca a «w» sul muso, 1,1 mm) è un dettaglio disegnato
+            # sopra, non un pezzo di corpo: da riempimento una forma così sottile si sfaldava e la bocca spariva
+            if o["punto"] == "satin" and len(o["vicini"]) == 1 and o.get("larg_tipica", 9) <= 2.0:
+                continue
             if any(per_id[k]["sopra_a"] == o["colore"] for k in o["vicini"]):
                 o["punto"], o["sopra_a"] = "fill", None
+    # PASSO 39: una linea sottile chiusa dentro una superficie (bocca a «w», sopracciglia sul muso) si fa a FILZA
+    # TRIPLA come nei disegni in commercio: a 12 cm era larga 1,1 mm, satin o riempimento su una forma così
+    # piccola e storta si sfaldavano. Solo dettagli piccoli: il sorriso del pupazzo (1,28 × 12 mm) è un tratto
+    # spesso voluto e resta satin
+    for o in info:
+        if o["punto"] in ("satin", "fill", "satin_pieno") and not o.get("ha_macchia") \
+                and o.get("larg_tipica", 9) <= 1.2 and 3 * o.get("larg_tipica", 9) <= o.get("lung_scheletro", 0) <= 10 \
+                and o.get("spessore_max", 9) <= 2.0 and len(o["vicini"]) == 1 \
+                and dentro(o, per_id[next(iter(o["vicini"]))]):
+            o["punto"] = "filza3"
     return info
 
 
@@ -838,6 +852,10 @@ def oggetti(z, info, ppm):
             continue
         occh = {}
         for f in figli:
+            # gli occhielli sono buchi di LETTERE/dettagli piccoli sulla base: il muso dell'orsetto (quasi grande
+            # quanto il contorno marrone su cui «poggiava») non è una lettera, la sua bocca non è un buco
+            if f["px"] >= 0.5 * o["px"]:
+                continue
             for k in f["vicini"]:
                 g = per_id[k]
                 if g["id"] != o["id"] and g["colore"] == o["colore"] and g["sopra_a"] == f["colore"] \
@@ -1133,6 +1151,15 @@ def maschera_poligono(m, ppm):
     return out.simplify(0.05).buffer(0)
 
 
+def dentro(k, o):
+    """k è un dettaglio chiuso dentro o (bocca sul muso): o è una SUPERFICIE piena interna (non una linea, non il
+    contorno: in un personaggio il contorno chiude vestito e capelli, che non sono dettagli sul contorno), k è molto
+    più piccolo, non tocca il fondo e confina quasi solo con o."""
+    tot = sum(k["vicini"].values())
+    return (o["punto"] in ("fill", "satin_pieno") and not o["tocca_sfondo"] and not k["tocca_sfondo"]
+            and k["px"] < 0.25 * o["px"] and tot > 0 and k["vicini"].get(o["id"], 0) >= 0.6 * tot)
+
+
 def _livelli(info):
     """Ordine di ricamo: chi sta sotto prima. livello = 1 + livello della zona su cui poggia; contorni esterni ultimi."""
     per_id = {o["id"]: o for o in info}
@@ -1147,12 +1174,20 @@ def _livelli(info):
         # chi poggia su di me non può stare sotto di me (lettera <-> occhiello dello stesso colore della fascia:
         # il ciclo dava livelli a caso e la fascia finiva ricamata sopra le lettere)
         sotto = [per_id[k] for k in o["vicini"] if per_id[k]["colore"] == o["sopra_a"]
-                 and per_id[k]["sopra_a"] != o["colore"]]
+                 and per_id[k]["sopra_a"] != o["colore"] and not dentro(per_id[k], o)]
         l = 1 + max((calcola(s, visti + (o["id"],)) for s in sotto), default=0)
         liv[o["id"]] = l
         return l
     for o in info:
         calcola(o)
+    # PASSO 38: un dettaglio CHIUSO dentro una zona (bocca, sopracciglia, occhi sul muso) si ricama dopo quella
+    # zona. Il contorno marrone fuso con orecchie e cioccolata in un'unica zona-riempimento faceva «poggiare»
+    # il muso sul marrone: il muso finiva sopra bocca e sopracciglia dello stesso marrone e le copriva
+    for _ in range(3):
+        for o in info:
+            for k in o["vicini"]:
+                if dentro(o, per_id[k]) and liv[o["id"]] <= liv[k]:
+                    liv[o["id"]] = liv[k] + 1
     # PASSO 20: occhi etichettati: bianco < iride < pupilla < riflesso, tutti sopra i riempimenti su cui stanno
     for _ in range(4):
         for o in info:
@@ -1186,6 +1221,8 @@ def _livelli(info):
     top = max(liv.values(), default=0) + 1
     for o in info:
         o["livello"] = top if (o["tocca_sfondo"] and o["punto"] in ("satin", "filza3")) else liv[o["id"]]
+        if (o.get("scelta") or {}).get("ordine") == "sopra":   # scelta a mano: sopra a tutto, anche al contorno
+            o["livello"] = top + 1
     return info
 
 
@@ -1199,7 +1236,9 @@ def unita_di_ricamo(A):
         if o["sopra_a"] is None:
             continue
         for k in o["vicini"]:
-            if per_id[k]["colore"] == o["sopra_a"] and per_id[k]["punto"] in ("fill", "satin_pieno"):
+            # mai sotto un proprio dettaglio interno (PASSO 38): la bocca riempimento si allargava sotto tutto il muso
+            if per_id[k]["colore"] == o["sopra_a"] and per_id[k]["punto"] in ("fill", "satin_pieno") \
+                    and not dentro(per_id[k], o):
                 figli[k].append(o["id"])
 
     sorm = max(1, int(round(SORMONTO_MM * ppm)))
@@ -1855,7 +1894,8 @@ def solo_contorno(poli):
 
 def applica_scelte(A, scelte):
     """Passo 30 — scelte a mano per zona: [{"x", "y", "punto", "angolo", "densita"}] in frazioni dell'immagine
-    ORIGINALE (come le etichette: sopravvivono ai ricalcoli). punto: riempimento | satin | cerchi | contorno | salta."""
+    ORIGINALE (come le etichette: sopravvivono ai ricalcoli). punto: riempimento | satin | filza | cerchi | contorno |
+    salta; ordine: "sopra" = ricamata per ultima, sopra a tutto (un dettaglio che spariva sotto un riempimento)."""
     z, info = A["zone"], A["info"]
     H, W = z.shape
     per_id = {o["id"]: o for o in info}
@@ -1872,7 +1912,7 @@ def applica_scelte(A, scelte):
         o = per_id[k]
         while o.get("assorbita_in") is not None and o["assorbita_in"] in per_id:
             o = per_id[o["assorbita_in"]]
-        o["scelta"] = {c: s[c] for c in ("punto", "angolo", "densita") if s.get(c) not in (None, "", "auto")}
+        o["scelta"] = {c: s[c] for c in ("punto", "angolo", "densita", "ordine") if s.get(c) not in (None, "", "auto")}
 
 
 def satin_pieno(poli, asse):
@@ -1890,14 +1930,44 @@ def satin_pieno(poli, asse):
     return out
 
 
-def percorso_interno(dentro, griglia, cella, a, b, max_mm=250.0, coperto=None, stesso=None):
+def _sopra_fatto(evita, coperto, cella, pts, margine=2):
+    """Quante celle della strada passano sopra punti GIÀ ricamati di questo pezzo che nessuno coprirà dopo
+    (filo di spostamento in vista: le linee dritte sopra il muso). Le prime/ultime celle non contano: si parte
+    dalla fine di una fila e si arriva all'inizio della prossima."""
+    if evita is None:
+        return 0
+    H, W = evita.shape
+    celle = []
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        n = max(1, int(np.ceil(np.hypot(x1 - x0, y1 - y0) / (cella / 2))))
+        for s in range(n + 1):
+            r = min(max(int((y0 + (y1 - y0) * s / n) / cella), 0), H - 1)
+            c = min(max(int((x0 + (x1 - x0) * s / n) / cella), 0), W - 1)
+            if not celle or celle[-1] != (r, c):
+                celle.append((r, c))
+    celle = celle[margine:len(celle) - margine]
+    return sum(1 for r, c in celle if evita[r, c] and not (coperto is not None and coperto[r, c]))
+
+
+def _segna(evita, cella, pts):
+    """Segna sulla griglia le celle sotto una fila di punti appena ricamata."""
+    H, W = evita.shape
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        n = max(1, int(np.ceil(np.hypot(x1 - x0, y1 - y0) / (cella / 2))))
+        s = np.linspace(0, 1, n + 1)
+        r = np.clip(((y0 + (y1 - y0) * s) / cella).astype(int), 0, H - 1)
+        c = np.clip(((x0 + (x1 - x0) * s) / cella).astype(int), 0, W - 1)
+        evita[r, c] = True
+
+
+def percorso_interno(dentro, griglia, cella, a, b, max_mm=250.0, coperto=None, stesso=None, evita=None):
     """Strada per spostare l'ago da a a b senza uscire dalle zone permesse (niente taglio): dritta se resta tutta
     sotto zone ricamate DOPO, altrimenti il percorso più breve su una griglia di mezzo millimetro. Passare sopra
     la zona che sto ricamando (già fatta in parte) costa di più: la strada preferisce andare sotto il contorno.
     -> lista di punti (b compreso) o None se bisogna tagliare."""
     from shapely.geometry import LineString
     from skimage.graph import route_through_array
-    if dentro is not None and dentro.contains(LineString([a, b])):
+    if dentro is not None and dentro.contains(LineString([a, b])) and not _sopra_fatto(evita, coperto, cella, [a, b]):
         return [b]
     if griglia is None or not griglia.any():
         return None
@@ -1919,6 +1989,8 @@ def percorso_interno(dentro, griglia, cella, a, b, max_mm=250.0, coperto=None, s
     costo = np.where(griglia, 6.0, 1e5)
     if stesso is not None:
         costo[stesso] = 2.0                 # sopra punti GIÀ fatti dello stesso colore (in cima): non si vede
+    if evita is not None:
+        costo[evita & griglia] = 80.0       # sopra le file appena fatte di questo pezzo: il filo resterebbe in vista
     if coperto is not None:
         costo[coperto] = 1.0
     via, tot = route_through_array(costo, s, e, fully_connected=True, geometric=True)
@@ -1926,6 +1998,11 @@ def percorso_interno(dentro, griglia, cella, a, b, max_mm=250.0, coperto=None, s
         return None
     pts = [((c + 0.5) * cella, (r + 0.5) * cella) for r, c in via]
     linea = LineString([a] + pts + [b]).simplify(0.3)
+    # PASSO 40: un filo di spostamento SOPRA il riempimento già fatto (e che niente coprirà) si vede: la strada lo
+    # evita (costo alto) e se dovrebbe attraversarne molto si taglia. Soglia larga: a 2 celle i tagli degli orsetti
+    # passavano da 29 a 159, a 24 celle 40 e le righe dritte sul muso spariscono
+    if _sopra_fatto(evita, coperto, cella, list(linea.coords)) > 24:   # > 12 mm: meglio un taglio
+        return None
     # passo 28: molte ricamatrici NON tagliano i salti (si tagliano a mano): meglio un giro lungo nascosto
     if linea.length > max_mm or linea.length > 6 * np.hypot(b[0] - a[0], b[1] - a[1]) + 30:
         return None
@@ -2309,15 +2386,22 @@ def _schizzo_passata(A, m, angolo_base, par, seme=0, sfasa=0.0):
     return [[((x + x0) / ppm, (y + y0) / ppm) for y, x in tr] for tr in tracce]
 
 
-def digitalizza(A, stile="pulito", densita="normale", scelte=None):
+def digitalizza(A, stile="pulito", densita="normale", scelte=None, pochi_tagli=False):
     """-> (EmbPattern, info) con l'ordine: sotto -> sopra, contorni esterni per ultimi.
-    densita: "normale" | "fitta" (stoffe colorate o scure); scelte: punto/angolo/densità scelti a mano per zona."""
-    global _dens
+    densita: "normale" | "fitta" (stoffe colorate o scure); scelte: punto/angolo/densità/ordine scelti a mano per
+    zona; pochi_tagli: gli spostamenti possono passare anche sopra il riempimento già fatto (meno tagli, qualche
+    filo di spostamento in vista: com'era prima del PASSO 40)."""
+    global _dens, _POCHI_TAGLI
     applica_scelte(A, scelte)
+    _POCHI_TAGLI = bool(pochi_tagli)
     try:
         return _digitalizza(A, stile, DENSITA.get(densita, DENSITA["normale"]))
     finally:
         _dens = DENSITA["normale"]
+        _POCHI_TAGLI = False
+
+
+_POCHI_TAGLI = False
 
 
 def _digitalizza(A, stile, dens_base):
@@ -2346,6 +2430,9 @@ def _digitalizza(A, stile, dens_base):
         elif p_sc == "contorno":
             tr = solo_contorno(maschera_poligono(u["maschera"], ppm))
             o["angolo"] = "contorno"
+        elif p_sc == "filza":                           # filza tripla lungo il centro della zona (bocche, sopracciglia)
+            tr = filza3_linea(u["maschera"], ppm, 3)
+            o["angolo"] = "filza"
         elif p_sc == "satin" and o["punto"] not in ("satin", "filza3"):
             # satin di traverso sulla forma (spezzato oltre ~7 mm: Auto Split); la direzione scelta è quella dei fili
             asse = (ang_sc - 90) if ang_sc is not None else o["asse"]
@@ -2427,6 +2514,9 @@ def _digitalizza(A, stile, dens_base):
             continue
         # passo 28: l'ago può scorrere anche sopra i punti già fatti dello STESSO colore che sono ancora in cima
         # (Wilcom «travel on top»): i contorni staccati dello stesso colore si collegano senza taglio
+        # celle già ricamate da QUESTO pezzo: lo spostamento non ci deve passare sopra (PASSO 40)
+        evita = np.zeros_like(griglia) if (griglia is not None and o["punto"] in ("fill", "satin_pieno")
+                                            and not _POCHI_TAGLI) else None
         g_col = None
         fatto = cima == o["colore"]
         if fatto.any():
@@ -2456,7 +2546,8 @@ def _digitalizza(A, stile, dens_base):
             dist = np.inf if pos is None else np.hypot(x - pos[0], y - pos[1])
             if dist <= 3.0:                               # salto corto: un punto solo, niente taglio (come Ink/Stitch)
                 pts = t
-            elif pos is not None and (via := percorso_interno(dentro, griglia, cella, tuple(pos), (x, y), coperto=g_altri, stesso=g_col)):
+            elif pos is not None and (via := percorso_interno(dentro, griglia, cella, tuple(pos), (x, y), coperto=g_altri,
+                                                               stesso=g_col, evita=evita)):
                 # percorso nascosto dentro la stessa zona (dritto o lungo il bordo): lo coprono i punti dopo
                 prec = tuple(pos)
                 for q in via:
@@ -2474,6 +2565,8 @@ def _digitalizza(A, stile, dens_base):
                 tagli += 0 if cambio else 1
             for x, y in pts:
                 out.add_stitch_absolute(pe.STITCH, x * 10, y * 10)
+            if evita is not None:
+                _segna(evita, cella, t)
             pos = np.array(t[-1])
             cambio = False
         cima[unita[k_p]["maschera"]] = o["colore"]

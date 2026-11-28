@@ -1524,8 +1524,9 @@ def digit_elenco():
 
 
 def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=None, ai=None, semplifica=None,
-                   stile="pulito", densita="normale", scelte=None, redwork=None):
+                   stile="pulito", densita="normale", scelte=None, redwork=None, pochi_tagli=False):
     """Digitalizza l'immagine della bozza con le opzioni date e riscrive PES, anteprime e info.
+    pochi_tagli: gli spostamenti possono passare sopra il riempimento già fatto (meno tagli, qualche filo in vista).
     redwork = {"colore": "rosso"|…|"#rrggbb", "passate": 1|3} per lo stile «redwork»."""
     import digitalizza as DG
     from anteprima_bella import render
@@ -1568,7 +1569,7 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
             import redwork as RW
             pat, inf = RW.digitalizza_redwork(A, colore=rw["colore"], passate=rw["passate"], staccati=rw["staccati"])
         else:
-            pat, inf = DG.digitalizza(A, stile=stile, densita=densita, scelte=scelte or [])
+            pat, inf = DG.digitalizza(A, stile=stile, densita=densita, scelte=scelte or [], pochi_tagli=bool(pochi_tagli))
         x0, y0, _, _ = pat.bounds()
         pat.translate(-x0, -y0)                             # angolo in alto a sinistra a 0,0 (Brother)
         pyembroidery.write_pes(pat, os.path.join(d, "ricamo.pes"), {"pes version": 6})
@@ -1583,7 +1584,7 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
     info = {"nome": nome, "alt_mm": alt, "max_colori": ncol, "data": time.strftime("%Y-%m-%d %H:%M:%S"), "forzati": forzati or {}, "esclusi": esclusi or [],
             "semantica": semantica or [], "ai": ai, "misura": misura,
             "semplifica": semplifica, "semplificata": semp, "semplificato": A.get("semplificato", []), "stile": stile,
-            "densita": densita, "scelte": scelte or [], "croce": croce, "redwork": rw,
+            "densita": densita, "scelte": scelte or [], "croce": croce, "redwork": rw, "pochi_tagli": bool(pochi_tagli),
             "tipi_zona": _tipi_zona(A, DG),
             "tagli": inf.get("tagli"),
             "larg": larg, "alt": altz, "punti": int(inf["punti"]), "colori": int(inf["colori"]),
@@ -1731,8 +1732,10 @@ def digit_rifai(body):
         scelte = []
         for s in body["scelte"][:400]:
             v = {"x": min(max(float(s["x"]), 0), 1), "y": min(max(float(s["y"]), 0), 1)}
-            if s.get("punto") in ("riempimento", "satin", "cerchi", "contorno", "salta"):
+            if s.get("punto") in ("riempimento", "satin", "filza", "cerchi", "contorno", "salta"):
                 v["punto"] = s["punto"]
+            if s.get("ordine") == "sopra":
+                v["ordine"] = "sopra"
             if isinstance(s.get("angolo"), (int, float)):
                 v["angolo"] = float(s["angolo"]) % 180
             if s.get("densita") in ("normale", "fitta"):
@@ -1740,9 +1743,10 @@ def digit_rifai(body):
             if len(v) > 2:
                 scelte.append(v)
     redwork = body.get("redwork") if isinstance(body.get("redwork"), dict) else vec.get("redwork")
+    pochi_tagli = bool(body["pochi_tagli"]) if "pochi_tagli" in body else bool(vec.get("pochi_tagli"))
     info = _calcola_bozza(d, nome, max(20.0, min(400.0, float(body.get("alt") or vec["alt_mm"]))),
                           max(2, min(16, int(body.get("colori") or vec["max_colori"]))), forzati, esclusi,
-                          semantica, vec.get("ai"), semplifica, stile, densita, scelte, redwork)
+                          semantica, vec.get("ai"), semplifica, stile, densita, scelte, redwork, pochi_tagli)
     return dict(info, id=body["id"])
 
 
@@ -1763,7 +1767,7 @@ def digit_ai(body):
     ai = {"data": time.strftime("%Y-%m-%d %H:%M:%S"), "token": uso.get("total_tokens"), "zone": len(sem)}
     info = _calcola_bozza(d, vec["nome"], vec["alt_mm"], vec["max_colori"], vec.get("forzati"), vec.get("esclusi"), sem, ai,
                           vec.get("semplifica"), vec.get("stile") or "pulito", vec.get("densita") or "normale",
-                          vec.get("scelte") or [], vec.get("redwork"))
+                          vec.get("scelte") or [], vec.get("redwork"), bool(vec.get("pochi_tagli")))
     proposte = [[s["x"], s["y"]] for s in sem if s["etichetta"] == "sfondo_da_non_ricamare"]
     return dict(info, id=body["id"], proposte=proposte)
 

@@ -516,7 +516,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .dig .vtabs .btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .dig .zbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--amber-soft); color: var(--amber); font-weight: 700; font-size: .85rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .dig .zbar.info { background: var(--accent-soft); color: var(--accent); }
-#digZmenu { position: absolute; z-index: 6; width: 250px; max-height: calc(100% - 20px); overflow: auto; padding: 10px; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 30px #0007; display: flex; flex-direction: column; gap: 8px; font-size: .82rem; }
+#digZmenu { position: absolute; z-index: 6; width: 250px; max-height: calc(100% - 16px); overflow: auto; padding: 10px; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 30px #0007; display: flex; flex-direction: column; gap: 8px; font-size: .82rem; }
 #digZmenu .tit { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 #digZmenu .tit i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid #0005; flex-shrink: 0; }
 #digZmenu .tit .hint { font-weight: 400; }
@@ -951,6 +951,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
           <div class="opz">
             <label class="field" title="Pulito: riempimenti a file regolari (cartoni, patch). Schizzo: pittura ad ago, tratti che seguono il pelo e le ciocche">Stile<select id="digStile"><option value="pulito">pulito</option><option value="schizzo">schizzo (pittura ad ago)</option><option value="croce">punto croce</option><option value="redwork">redwork (solo linee)</option></select></label>
             <label class="field" title="Sotto la misura consigliata: dettagli piccoli ingranditi, ciglia e trattini corti tolti, punte sottili spianate, meno colori">Semplifica<select id="digSemp"><option value="auto">automatica</option><option value="si">sì</option><option value="no">no</option></select></label>
+            <label class="field" title="Ricamo pulito: per spostarsi l'ago non passa sopra il riempimento già fatto (qualche taglio in più). Meno tagli: l'ago passa anche sopra e si vede qualche filo di spostamento">Tagli<select id="digTagli"><option value="pulito">ricamo pulito</option><option value="pochi">meno tagli</option></select></label>
           </div>
           <div class="opz" id="digRw" hidden>
             <label class="field" title="Redwork: un filo solo. Il rosso è il classico, il blu si chiama «bluework»">Filo<select id="digRwCol"><option value="rosso">rosso</option><option value="blu">blu</option><option value="nero">nero</option><option value="marrone">marrone</option><option value="verde">verde</option></select></label>
@@ -2931,6 +2932,7 @@ function digMostra() {
   else { simFerma(); $("digImg").src = `/api/digit/${b.id}/${DIG.vista === "immagine" ? "immagine" : DIG.vista + ".webp"}?v=${encodeURIComponent(b.data)}${DIG.ver}`; }
   $("digNome").value = b.nome; $("digAlt2").value = b.alt_mm; $("digCol2").value = b.max_colori;
   $("digSemp").value = b.semplifica === true ? "si" : b.semplifica === false ? "no" : "auto";
+  $("digTagli").value = b.pochi_tagli ? "pochi" : "pulito";
   $("digStile").value = b.stile || "pulito";
   $("digRwCol").value = (b.redwork && b.redwork.colore) || "rosso";
   $("digRwPas").value = String((b.redwork && b.redwork.passate) || 1);
@@ -3015,6 +3017,7 @@ function digCambiate() {
   const semp = b.semplifica === true ? "si" : b.semplifica === false ? "no" : "auto";
   const diverso = +$("digAlt2").value !== +b.alt_mm || +$("digCol2").value !== +b.max_colori || dens !== (b.densita || "normale")
     || $("digStile").value !== (b.stile || "pulito") || $("digSemp").value !== semp
+    || ($("digTagli").value === "pochi") !== !!b.pochi_tagli
     || ($("digStile").value === "redwork" && ($("digRwCol").value !== ((b.redwork && b.redwork.colore) || "rosso")
         || $("digRwPas").value !== String((b.redwork && b.redwork.passate) || 1)
         || $("digRwStacc").checked !== !!(b.redwork && b.redwork.staccati === false)));
@@ -3022,7 +3025,7 @@ function digCambiate() {
   $("digRifai").classList.toggle("pri", diverso);
   $("digRifai").textContent = diverso ? "Ricalcola con queste impostazioni" : "Ricalcola";
 }
-["digAlt2", "digCol2", "digStile", "digSemp", "digRwCol", "digRwPas", "digRwStacc"].forEach(id => $(id).addEventListener("input", digCambiate));
+["digAlt2", "digCol2", "digStile", "digSemp", "digTagli", "digRwCol", "digRwPas", "digRwStacc"].forEach(id => $(id).addEventListener("input", digCambiate));
 // punto croce: scala «quanto il disegno si presta» (0-100 %) alla misura scritta, appena si sceglie lo stile
 const CROCE_MOTIVI = {
   dettagli_persi: n => n === 1 ? "1 dettaglio sparisce" : `${n} dettagli spariscono`,
@@ -3180,7 +3183,7 @@ async function digAzione(url, extra = {}) {
 $("digRifai").onclick = async () => {
   $("digAttesa").hidden = false;
   const densita = (document.querySelector("#digDens button.on") || {}).dataset?.v || "normale";
-  try { await digAzione("/api/digit/rifai", { nome: $("digNome").value, alt: $("digAlt2").value, colori: $("digCol2").value, semplifica: $("digSemp").value, stile: $("digStile").value, densita, redwork: { colore: $("digRwCol").value, passate: +$("digRwPas").value, staccati: !$("digRwStacc").checked } }); DIG.ver++; await digElenco(); }
+  try { await digAzione("/api/digit/rifai", { nome: $("digNome").value, alt: $("digAlt2").value, colori: $("digCol2").value, semplifica: $("digSemp").value, pochi_tagli: $("digTagli").value === "pochi", stile: $("digStile").value, densita, redwork: { colore: $("digRwCol").value, passate: +$("digRwPas").value, staccati: !$("digRwStacc").checked } }); DIG.ver++; await digElenco(); }
   catch (e) { toast("Non riuscito: " + e.message); }
   $("digAttesa").hidden = true;
 };
@@ -3479,10 +3482,11 @@ const ET_IT = { pelle_viso: "viso", pelle_corpo: "pelle", capelli: "capelli", oc
 const ET_COL = { pelle_viso: "#ff9f80", pelle_corpo: "#ffc4a3", capelli: "#f2c12e", occhio_bianco: "#e8f4ff", iride: "#2f7de1",
   pupilla: "#14213d", riflesso_occhio: "#ffffff", sopracciglio: "#8d5524", bocca: "#e63946", denti: "#fffbe6", guancia: "#ff7aa2",
   vestito: "#7b61ff", decorazione: "#2ec4b6", scritta: "#ff6b00", sfondo_da_non_ricamare: "#9aa0a6" };
-const PUNTI_SC = [["", "auto"], ["riempimento", "riempim."], ["satin", "satin"], ["cerchi", "cerchi"], ["contorno", "contorno"]];
+const PUNTI_SC = [["", "auto"], ["riempimento", "riempim."], ["satin", "satin"], ["filza", "filza tripla"], ["cerchi", "cerchi"], ["contorno", "contorno"]];
+const ORD_SC = [["", "auto"], ["sopra", "sopra a tutto"]];
 const DIR_SC = [["", "auto"], ["0", "—"], ["45", "╲"], ["90", "│"], ["135", "╱"]];
 const DENS_SC = [["", "auto"], ["normale", "normale"], ["fitta", "fitta"]];
-const MK = { riempimento: "≡", satin: "S", cerchi: "◎", contorno: "○" };
+const MK = { riempimento: "≡", satin: "S", filza: "~", cerchi: "◎", contorno: "○" };
 DIG.zone = false; DIG.semMod = null; DIG.scMod = null; DIG.zMod = false;
 function etNome(v) { return ET_IT[v] || v; }
 function etCol(v) {                                   // etichette personalizzate: colore fisso ricavato dal nome
@@ -3512,7 +3516,7 @@ function zDescPunto(t, sc) {
   if (!sc && t && t.scelta && Object.keys(t.scelta).length) sc = t.scelta;   // scelta già salvata nella bozza
   const p = sc && sc.punto ? sc.punto : t ? ({ fill: "riempimento", satin: "satin", satin_pieno: "satin pieno", filza3: "filza tripla" }[t.punto] || t.punto) : "";
   const a = sc && sc.angolo != null ? Math.round(sc.angolo) : t && typeof t.angolo === "number" ? t.angolo : null;
-  return p + (a != null && p !== "cerchi" && p !== "contorno" && p !== "salta" ? ` ${a}°` : "") + (sc && sc.densita === "fitta" ? " · fitta" : "");
+  return p + (a != null && p !== "cerchi" && p !== "contorno" && p !== "salta" ? ` ${a}°` : "") + (sc && sc.densita === "fitta" ? " · fitta" : "") + (sc && sc.ordine === "sopra" ? " · sopra" : "");
 }
 function zModifiche(b) {
   if (!b) return 0;
@@ -3554,7 +3558,7 @@ function zDisegna(b) {
   // segni delle scelte del punto
   const sc = zSc(b), salvate = JSON.stringify(b.scelte || []);
   $("digSegni").innerHTML = sc.filter(s => !ZSEL.sel.has(selIdA(s.x, s.y))).map(s => {
-    const t = [s.punto ? MK[s.punto] || "" : "", s.angolo != null ? Math.round(s.angolo) + "°" : "", s.densita === "fitta" ? "+" : ""].filter(Boolean).join(" ");
+    const t = [s.punto ? MK[s.punto] || "" : "", s.angolo != null ? Math.round(s.angolo) + "°" : "", s.densita === "fitta" ? "+" : "", s.ordine === "sopra" ? "▲" : ""].filter(Boolean).join(" ");
     return t ? `<b class="mk${salvate.includes(JSON.stringify(s)) ? "" : " mod"}" style="left:${s.x * 100}%;top:${s.y * 100}%">${esc(t)}</b>` : "";
   }).join("");
   let leg = $("digLeg");
@@ -3563,7 +3567,7 @@ function zDisegna(b) {
   const usate = [...new Set([...per.values()].map(k => sem[k].etichetta).filter(Boolean))];
   leg.innerHTML = usate.map(v => `<span><i style="background:${etCol(v)}"></i>${esc(etNome(v))}</span>`).join("") +
     (ZSEL.sel.size ? `<span><i style="background:#e0182d"></i>non ricamate</span>` : "") +
-    (sc.length ? `<span class="hint">≡ riempimento · S satin · ◎ cerchi · ○ contorno</span>` : "");
+    (sc.length ? `<span class="hint">≡ riempimento · S satin · ~ filza tripla · ◎ cerchi · ○ contorno · ▲ sopra a tutto</span>` : "");
 }
 function zTip(e) {
   const b = zBozza();
@@ -3585,7 +3589,6 @@ function zClic(e) {
   if (!mn) { mn = document.createElement("div"); mn.id = "digZmenu"; $("digVimg").appendChild(mn); }
   const v = $("digVimg").getBoundingClientRect();
   mn.style.left = Math.max(8, Math.min(e.clientX - v.left + 12, v.width - 262)) + "px";
-  mn.style.top = Math.max(8, Math.min(e.clientY - v.top - 20, v.height - 420)) + "px";
   if ($("digEtTip")) $("digEtTip").hidden = true;
   const tipo = zTipi(b).get(id);
   const disegna = () => {
@@ -3600,7 +3603,8 @@ function zClic(e) {
       <div class="lab">Ricama questa zona</div>${seg("ricama", [["si", "sì"], ["no", "no, lasciala vuota"]], fuori ? "no" : "si")}
       ${fuori ? "" : `<div class="lab">Punto</div>${seg("punto", PUNTI_SC, s.punto)}
       <div class="lab">Direzione dei fili</div>${seg("angolo", DIR_SC, s.angolo != null ? Math.round(s.angolo) : "")}
-      <div class="lab">Densità</div>${seg("densita", DENS_SC, s.densita)}`}
+      <div class="lab">Densità</div>${seg("densita", DENS_SC, s.densita)}
+      <div class="lab" title="Un dettaglio che sparisce sotto un riempimento (bocca, sopracciglia): ricamalo per ultimo">Ordine</div>${seg("ordine", ORD_SC, s.ordine)}`}
       <div class="lab">Cos'è</div>
       <select data-et><option value="">— nessuna etichetta —</option>${[...Object.keys(ET_IT), ...mie].map(x => `<option value="${esc(x)}" ${x === et ? "selected" : ""}>${esc(etNome(x))}</option>`).join("")}<option value="__altra">altra…</option></select>
       <input type="text" data-altra maxlength="30" placeholder="scrivi l'etichetta e premi Invio" hidden>`;
@@ -3611,7 +3615,7 @@ function zClic(e) {
     let s = ks !== undefined ? lista[ks] : null;
     if (!s) { s = { x: +fx.toFixed(4), y: +fy.toFixed(4) }; lista.push(s); }
     if (val === "") delete s[chiave]; else s[chiave] = chiave === "angolo" ? +val : val;
-    if (!s.punto && s.angolo == null && !s.densita) lista.splice(lista.indexOf(s), 1);
+    if (!s.punto && s.angolo == null && !s.densita && !s.ordine) lista.splice(lista.indexOf(s), 1);
     DIG.scMod.n++;
   };
   const cambiaEt = val => {
@@ -3624,6 +3628,8 @@ function zClic(e) {
   const aggiorna = () => { DIG.zMod = true; disegna(); zDisegna(b); };
   disegna();
   mn.hidden = false;
+  // posizione: dentro il riquadro, guardando l'altezza vera del menu (se non ci sta, scorre)
+  mn.style.top = Math.max(8, Math.min(e.clientY - v.top - 20, v.height - mn.offsetHeight - 8)) + "px";
   mn.onpointerdown = ev => ev.stopPropagation();
   mn.onclick = ev => {
     ev.stopPropagation();
