@@ -21,7 +21,10 @@ OpenHoop is free software released under the **GNU General Public License v3.0**
 
 [pyembroidery](https://github.com/EmbroidePy/pyembroidery) (MIT), [Shapely](https://github.com/shapely/shapely) (BSD),
 NumPy, SciPy, scikit-image (BSD), Pillow (HPND), [svgelements](https://github.com/meerk40t/svgelements) (MIT),
-PyTorch (BSD), Hugging Face Transformers / Hub, safetensors (Apache-2.0), sentencepiece (Apache-2.0).
+PyTorch (BSD), Hugging Face Transformers / Hub, safetensors (Apache-2.0), sentencepiece (Apache-2.0), [segno](https://github.com/heuer/segno) (BSD, QR code for the phone).
+
+Android app (`android/`): [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded) and
+[ZXing](https://github.com/zxing/zxing) (Apache-2.0, QR code scanner), AndroidX Activity/Core (Apache-2.0).
 
 ## Online sources for «Find free designs»
 

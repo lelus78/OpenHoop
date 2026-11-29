@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="verde">#2c6a56</color>
+    <color name="fondo">#f3f4f0</color>
+
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/verde</item>
+        <item name="android:colorAccent">@color/verde</item>
+        <item name="android:statusBarColor">@color/verde</item>
+        <item name="android:navigationBarColor">@color/fondo</item>
+        <item name="android:windowBackground">@color/fondo</item>
+        <!-- Android 15: niente pagina sotto la barra di stato (la pagina di OpenHoop non lo prevede) -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+</resources>

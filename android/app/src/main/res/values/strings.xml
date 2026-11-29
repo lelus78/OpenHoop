@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OpenHoop</string>
+    <string name="benvenuto_testo">On the computer open OpenHoop → Settings → «Use OpenHoop from your phone» and scan one of the QR codes («At home» or «App on the phone»).</string>
+    <string name="btn_scansiona">Scan the QR code</string>
+    <string name="btn_incolla">Paste the link</string>
+    <string name="scan_prompt">Scan the OpenHoop QR code (Settings → Use OpenHoop from your phone)</string>
+    <string name="link_non_valido">This is not the OpenHoop QR code: use the one in Settings → «Use OpenHoop from your phone».</string>
+    <string name="errore_titolo">The computer is not answering</string>
+    <string name="errore_testo">Is it on, with OpenHoop open? Is the phone on the same Wi-Fi network as the computer (or with Tailscale on)?</string>
+    <string name="btn_riprova">Try again</string>
+    <string name="btn_cambia">Change connection</string>
+    <string name="scollegato_titolo">Phone not connected</string>
+    <string name="scollegato_testo">OpenHoop on the computer no longer recognises this phone (maybe «Disconnect all phones» was pressed): scan the QR code again.</string>
+    <string name="incolla_titolo">OpenHoop link</string>
+    <string name="ok">OK</string>
+    <string name="annulla">Cancel</string>
+    <string name="esci_ancora">Press Back again to exit</string>
+    <string name="scarico" formatted="true">Downloading %1$s to the Download folder…</string>
+    <string name="scaricato" formatted="true">%1$s downloaded to the Download folder</string>
+    <string name="download_fallito">Download failed: try again</string>
+    <string name="permesso_scrittura">Permission is needed to save to the Download folder</string>
+    <string name="foto">Photo</string>
+    <string name="nessuna_app">No app to open it</string>
+    <string name="collega_conferma" formatted="true">Connect the app to %1$s?</string>
+    <string name="collegata" formatted="true">Connected to %1$s</string>
+</resources>

@@ -24,6 +24,7 @@ import numpy as np
 
 import config as CONFIG  # noqa: E402  -- impostazioni dell'utente (%APPDATA%\OpenHoop\config.json)
 import macchine as MACCHINE  # noqa: E402
+import telefono as TEL  # noqa: E402  -- OpenHoop dal telefono (rete di casa, Tailscale)
 CFG = CONFIG.leggi()
 LINGUE = ("it", "en", "fr", "es")
 
@@ -3134,12 +3135,150 @@ def clip_da_fare():
     return CFG.get("pronto") and not PRIMO_AVVIO and _n_emb < N_DATIJS
 
 
+# ---------------- OpenHoop dal telefono (vedi telefono.py) ----------------
+ASCOLTO_RETE = False                    # il server ascolta anche sulla rete di casa: si decide all'avvio (riavvia)
+
+
+def tel_attivo():
+    return bool(CFG.get("telefono")) and bool(CFG.get("chiave_telefono"))
+
+
+def tel_info(remoto, forza=False):
+    """Stato per Impostazioni → Telefono. Al telefono non si dà niente (né indirizzi né chiave)."""
+    if remoto:
+        return {"remoto": True, "apk": CFG.get("apk_android") or TEL.APK}   # app Android (avviso nella pagina);
+        # apk_android in config.json: solo per provare un APK nuovo prima di pubblicarlo
+    import importlib.util
+    out = {"remoto": False, "attivo": bool(CFG.get("telefono")), "in_ascolto": ASCOLTO_RETE, "porta": PORTA,
+           "riavvio": bool(_LAVORO.get("riavvio")), "indirizzi": [], "rete": None, "apk": TEL.APK,
+           "qr": importlib.util.find_spec("segno") is not None}
+    if tel_attivo():
+        ch = urllib.parse.quote(CFG["chiave_telefono"], safe="")
+        ind = TEL.indirizzi()
+        app = out["app"] = TEL.app_https(PORTA, forza)
+        lista = []
+        if app and app["stato"] == "acceso":            # l'app https vale in casa e fuori: prende il posto di Tailscale http
+            lista.append({"tipo": "app", "ip": app["nome"], "url": f"https://{app['nome']}/?chiave={ch}"})
+        lista += [{"tipo": t, "ip": ip, "url": f"http://{ip}:{PORTA}/?chiave={ch}"} for t, ip in ind
+                  if not (t == "tailscale" and lista)]
+        out["indirizzi"] = lista
+        if ASCOLTO_RETE:
+            out["rete"] = TEL.stato_rete(PORTA, [ip for _t, ip in ind], forza)
+    return out
+
+
+def tel_azione(body):
+    az = body.get("azione")
+    if az in ("attiva", "disattiva"):
+        acceso = az == "attiva"
+        if acceso != ASCOLTO_RETE:
+            perche = _occupato()
+            if perche:
+                raise ValueError(perche + ": aspetta che finisca e riprova")
+        c = CONFIG.leggi()
+        c["telefono"] = acceso
+        if acceso and not c.get("chiave_telefono"):
+            c["chiave_telefono"] = TEL.nuova_chiave()
+        CONFIG.salva(c)
+        CFG["telefono"], CFG["chiave_telefono"] = acceso, c.get("chiave_telefono")
+        if not acceso:
+            TEL.app_spegni(PORTA)                   # niente tramite https lasciato acceso
+        if acceso != ASCOLTO_RETE:
+            riavvia()                           # per ascoltare (o smettere di ascoltare) sulla rete
+        return tel_info(False)
+    if az == "nuova_chiave":                    # «Scollega i telefoni»: i link e le icone vecchie non vanno più
+        c = CONFIG.leggi()
+        c["chiave_telefono"] = TEL.nuova_chiave()
+        CONFIG.salva(c)
+        CFG["chiave_telefono"] = c["chiave_telefono"]
+        return tel_info(False)
+    if az in ("app_accendi", "app_spegni"):        # app vera sul telefono (https con Tailscale)
+        if not tel_attivo():
+            raise ValueError("prima attiva l'accesso dal telefono")
+        if az == "app_spegni":
+            TEL.app_spegni(PORTA)
+            return tel_info(False, forza=True)
+        ok, msg = TEL.app_accendi(PORTA)
+        r = tel_info(False, forza=True)
+        if not ok or not (r.get("app") or {}).get("stato") == "acceso":
+            raise ValueError(tr("Tailscale non ha acceso l'app") + (": " + msg[:300] if msg else ""))
+        return r
+    if az == "firewall":
+        ok = TEL.sblocca_firewall(PORTA)
+        r = tel_info(False, forza=True)
+        r["firewall_ok"] = ok
+        return r
+    raise ValueError("azione non valida")
+
+
+def manifest(remoto):
+    """Per «Aggiungi alla schermata Home»: sul telefono l'icona riapre OpenHoop con la chiave (su iPhone l'icona
+    non vede i cookie di Safari)."""
+    start = "/?chiave=" + urllib.parse.quote(CFG["chiave_telefono"], safe="") if remoto and tel_attivo() else "/"
+    return {"name": "OpenHoop", "short_name": "OpenHoop", "id": "/", "start_url": start, "scope": "/",
+            "display": "standalone", "background_color": "#f3f4f0", "theme_color": "#2c6a56",
+            "icons": [{"src": "/brand/icona_192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/brand/icona_512.png", "sizes": "512x512", "type": "image/png"}]}
+
+
+def scarica(ids, scale):
+    """Disegni per la macchina scaricati dal browser (telefono): uno = il file, più = uno zip. Stesso formato e
+    stesse correzioni dell'esportazione (giro nel telaio, misura scelta nel dettaglio). -> (nome, byte)"""
+    ids = [i for i in dict.fromkeys(ids) if 0 <= i < len(DATI) and i not in TOLTI][:300]
+    if not ids:
+        raise ValueError("nessun disegno")
+    files = []
+    for i in ids:
+        d = DATI[i]
+        nuovo = trasforma(i, True, False, max(0.3, min(3.0, scale.get(i, 1.0))))
+        if nuovo is None:
+            with open(os.path.join(OUT, d[0]), "rb") as fh:
+                nuovo = fh.read()
+        files.append((os.path.splitext(os.path.basename(d[0]))[0] + FORMATO, nuovo))
+    if len(files) == 1:
+        return files[0]
+    import zipfile
+    b, usati = io.BytesIO(), set()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, raw in files:
+            base, e = os.path.splitext(n)
+            k = 2
+            while n.lower() in usati:
+                n = f"{base} ({k}){e}"
+                k += 1
+            usati.add(n.lower())
+            z.writestr(n, raw)
+    return time.strftime("OpenHoop %Y-%m-%d %H.%M.zip"), b.getvalue()
+
+
 # ---------------- HTTP ----------------
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False):
+    def _accesso(self, u, vietati):
+        """Dal computer: sempre. Da un altro apparecchio: solo con la chiave del QR code e non le cose che agiscono
+        sul computer. False = ha già risposto (403)."""
+        self._cookie = None
+        self.remoto = not TEL.dal_computer(self.client_address[0], self.headers, tel_attivo())
+        if not self.remoto or re.fullmatch(r"/brand/[\w-]+\.(png|ico)", u.path):
+            return True                         # il logo è pubblico: Chrome scarica le icone dell'app senza chiave
+        ok, da_query = TEL.chiave_valida(CFG.get("chiave_telefono") if tel_attivo() else "", u.query,
+                                         self.headers.get("Cookie"))
+        if not ok:
+            if u.path == "/":
+                self._send(403, TEL.PAGINA_NON_COLLEGATO, "text/html; charset=utf-8")
+            else:
+                self._send(403, {"errore": tr("telefono non collegato: inquadra di nuovo il QR code dal computer"), "scollegato": True})
+            return False
+        if da_query:
+            self._cookie = CFG["chiave_telefono"]
+        if u.path in vietati:
+            self._send(403, {"errore": tr("Dal telefono non si può: fallo dal computer")})
+            return False
+        return True
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False, extra=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
         elif isinstance(body, str):
@@ -3162,6 +3301,11 @@ class H(BaseHTTPRequestHandler):
             if cache == "rev":
                 self.send_header("ETag", etag)
             self.send_header("Cache-Control", "no-cache" if cache == "rev" else "max-age=86400" if cache else "no-store")
+            self.send_header("Referrer-Policy", "same-origin")           # la chiave del telefono non esce dal sito
+            if getattr(self, "_cookie", None):
+                self.send_header("Set-Cookie", TEL.intestazione_cookie(self._cookie))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
@@ -3169,8 +3313,42 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
+        if not self._accesso(u, TEL.VIETATI_GET):
+            return
         p = dict(urllib.parse.parse_qsl(u.query))
         try:
+            if u.path == "/manifest.webmanifest":
+                return self._send(200, manifest(self.remoto), "application/manifest+json; charset=utf-8")
+            if u.path == "/api/telefono":
+                return self._send(200, tel_info(self.remoto, bool(p.get("forza"))))
+            if u.path == "/api/telefono/qr.svg":                     # solo dal computer (TEL.VIETATI_GET)
+                ind = tel_info(False)["indirizzi"]
+                k = int(p.get("n") or 0)
+                svg = TEL.qr_svg(ind[k]["url"]) if 0 <= k < len(ind) else None
+                if not svg:
+                    return self._send(404, {"errore": "QR code non disponibile"})
+                return self._send(200, svg, "image/svg+xml")
+            if u.path == "/api/scarica":                             # file per la macchina, scaricati dal browser
+                ids = [int(x) for x in p.get("ids", "").split(",") if x.strip().isdigit()]
+                sc = {}
+                for x in p.get("s", "").split(","):
+                    k_, _, v_ = x.partition(":")
+                    if k_.isdigit():
+                        try:
+                            sc[int(k_)] = float(v_) / 100
+                        except ValueError:
+                            pass
+                if p.get("prova"):                                   # prima di scaricare: c'è tutto?
+                    ok = [i for i in ids if 0 <= i < len(DATI) and i not in TOLTI and os.path.isfile(os.path.join(OUT, DATI[i][0]))]
+                    if not ok:
+                        raise ValueError(tr("file del disegno non trovato"))
+                    ok = list(dict.fromkeys(ok))[:300]           # nome del file che arriverà (l'app Android lo usa)
+                    nome = (os.path.splitext(os.path.basename(DATI[ok[0]][0]))[0] + FORMATO if len(ok) == 1
+                            else time.strftime("OpenHoop %Y-%m-%d %H.%M.zip"))
+                    return self._send(200, {"n": len(ok), "nome": nome})
+                nome, raw = scarica(ids, sc)
+                return self._send(200, raw, "application/zip" if nome.endswith(".zip") else "application/octet-stream",
+                                  extra={"Content-Disposition": TEL.nome_scaricato(nome)})
             if u.path == "/":
                 return self._send(200, open(os.path.join(QUI, "app.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
             m = re.fullmatch(r"/brand/([\w-]+\.(png|ico))", u.path)        # OpenHoop: logo e icone
@@ -3310,6 +3488,11 @@ class H(BaseHTTPRequestHandler):
                 f = os.path.join(cart, os.path.basename(p.get("f", "")))
                 if os.path.splitext(f)[1].lower() not in ALLEGATI or not os.path.isfile(f):
                     return self._send(404, {"errore": "allegato non trovato"})
+                if self.remoto or p.get("leggi"):                   # dal telefono: il file arriva nel browser
+                    import mimetypes
+                    with open(f, "rb") as fh:
+                        return self._send(200, fh.read(), mimetypes.guess_type(f)[0] or "application/octet-stream",
+                                          extra={"Content-Disposition": TEL.nome_scaricato(os.path.basename(f)).replace("attachment", "inline", 1)})
                 os.startfile(f)
                 return self._send(200, {"ok": True})
             if u.path == "/api/digit":
@@ -3377,6 +3560,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(500, {"errore": str(e)})
 
     def do_POST(self):
+        if not self._accesso(urllib.parse.urlparse(self.path), TEL.VIETATI_POST):
+            return
         n = int(self.headers.get("Content-Length", 0))
         if self.path.startswith("/api/importa/grezzo"):     # file scelto o trascinato, byte così come sono
             # (in base64 dentro un JSON uno zip di 600 MB supera la lunghezza massima di una stringa del browser)
@@ -3394,6 +3579,8 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True})
                 threading.Timer(0.3, lambda: os._exit(0)).start()
                 return
+            if self.path == "/api/telefono":                  # solo dal computer (TEL.VIETATI_POST)
+                return self._send(200, tel_azione(body))
             if self.path == "/api/elimina":                   # nel cestino di OpenHoop (recuperabile)
                 return self._send(200, elimina(body.get("ids") or []))
             if self.path == "/api/segna":
@@ -3550,9 +3737,11 @@ if __name__ == "__main__":
         cerca_svg.precarica()
     except Exception as e:
         print("traduzione non disponibile:", e)
+    # dal telefono (Impostazioni → Telefono): anche sulla rete di casa e su Tailscale, con la chiave (telefono.py)
+    ASCOLTO_RETE = tel_attivo()
     for _prova_porta in range(40):                          # dopo un riavvio la porta può essere ancora occupata
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", PORTA), H)
+            srv = ThreadingHTTPServer(("0.0.0.0" if ASCOLTO_RETE else "127.0.0.1", PORTA), H)
             break
         except OSError:
             time.sleep(0.5)

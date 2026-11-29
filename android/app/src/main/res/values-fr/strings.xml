@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="benvenuto_testo">Sur l\'ordinateur ouvrez OpenHoop → Réglages → « Utiliser OpenHoop depuis le téléphone » et scannez l\'un des QR codes (« À la maison » ou « App sur le téléphone »).</string>
+    <string name="btn_scansiona">Scanner le QR code</string>
+    <string name="btn_incolla">Coller le lien</string>
+    <string name="scan_prompt">Scannez le QR code d\'OpenHoop (Réglages → Utiliser OpenHoop depuis le téléphone)</string>
+    <string name="link_non_valido">Ce n\'est pas le QR code d\'OpenHoop : utilisez celui de Réglages → « Utiliser OpenHoop depuis le téléphone ».</string>
+    <string name="errore_titolo">L\'ordinateur ne répond pas</string>
+    <string name="errore_testo">Est-il allumé, avec OpenHoop ouvert ? Le téléphone est-il sur le même réseau Wi-Fi que l\'ordinateur (ou avec Tailscale activé) ?</string>
+    <string name="btn_riprova">Réessayer</string>
+    <string name="btn_cambia">Changer de connexion</string>
+    <string name="scollegato_titolo">Téléphone non connecté</string>
+    <string name="scollegato_testo">OpenHoop sur l\'ordinateur ne reconnaît plus ce téléphone (peut-être « Déconnecter tous les téléphones » a été pressé) : scannez de nouveau le QR code.</string>
+    <string name="incolla_titolo">Lien OpenHoop</string>
+    <string name="ok">OK</string>
+    <string name="annulla">Annuler</string>
+    <string name="esci_ancora">Appuyez de nouveau sur Retour pour quitter</string>
+    <string name="scarico" formatted="true">Téléchargement de %1$s dans le dossier Download…</string>
+    <string name="scaricato" formatted="true">%1$s téléchargé dans le dossier Download</string>
+    <string name="download_fallito">Échec du téléchargement : réessayez</string>
+    <string name="permesso_scrittura">L\'autorisation est nécessaire pour enregistrer dans le dossier Download</string>
+    <string name="foto">Photo</string>
+    <string name="nessuna_app">Aucune app pour l\'ouvrir</string>
+    <string name="collega_conferma" formatted="true">Connecter l\'app à %1$s ?</string>
+    <string name="collegata" formatted="true">Connectée à %1$s</string>
+</resources>

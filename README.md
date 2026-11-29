@@ -55,6 +55,8 @@ open source and tested on real stitch-outs: if something doesn't work on your ma
 - **Fix your library** without starting over: attach the instructions left in the original folders, give clear names,
   move «misc» designs to the right theme by looking at the picture, remove duplicates — preview first, undo anytime.
 - Favourites, collections, «already stitched» journal with photos.
+- **From your phone** (Android app or iPhone): browse your designs from the sofa, fill collections, choose what to
+  stitch and download the files for the machine — see [below](#use-it-from-your-phone).
 
 Everything runs **on your computer**: no account, no cloud, no subscription.
 From version 1.0.1 OpenHoop tells you when a new version is out and **updates itself with one click**
@@ -101,6 +103,27 @@ Under **Settings → Optional services** you can add your own free keys:
 [Pixabay](https://pixabay.com/api/docs/) (more images in «Find free designs») and
 [DeepSeek](https://platform.deepseek.com/) (AI help in the digitizer, a few cents per use).
 OpenHoop works fully without them.
+
+## Use it from your phone
+
+Your designs stay on the computer; the phone shows them over your home Wi-Fi. The computer must be on with OpenHoop open.
+
+1. On the computer: **Settings → Use OpenHoop from your phone** → tick the box (OpenHoop restarts in a few seconds)
+   and two QR codes appear.
+2. On the phone: scan the **«At home»** QR code with the camera.
+   - **Android**: in the page that opens tap **Install the app**, install it (Android asks you to allow the
+     installation from Chrome), then open it: it connects by itself. The app is full screen, the Back button closes
+     windows instead of leaving, and downloaded files go to the **Download** folder.
+     On Android 17, if Chrome asks for **«Nearby devices»**, allow it.
+   - **iPhone**: in Safari tap Share → **Add to Home Screen**.
+3. From the phone you can browse and search, create and fill collections, mark favourites and already stitched,
+   add journal photos and **download** the machine file (several designs: one zip). Things that act on the computer
+   (settings, import, digitizer, delete) stay on the computer.
+
+Only phones that scanned the QR code get in; **Disconnect all phones** makes a new code.
+**Away from home**: install [Tailscale](https://tailscale.com/) (free) on the computer and the phone, then press
+**Turn on the phone app**: you get a secure https link that works anywhere.
+The Android app is also attached to every [release](../../releases/latest) as `OpenHoop-Android.apk`.
 
 ## Please note
 
@@ -149,5 +172,13 @@ informazioni → Esegui comunque**), poi si apre dall'icona sul desktop. Al prim
 ricami e macchina. Per chiuderlo: clic destro sull'icona vicino all'orologio → **Esci**.
 Dalla versione 1.0.1 OpenHoop avvisa quando c'è una versione nuova e **si aggiorna con un clic** (Impostazioni →
 Aggiornamenti), senza toccare i tuoi disegni e le impostazioni.
+
+**Dal telefono:** sul computer apri **Impostazioni → Usa OpenHoop dal telefono**, spunta la casella e inquadra con il
+telefono il QR code **«In casa»**. Su **Android** nella pagina che si apre tocca **Installa l'app**: dopo
+l'installazione l'app si collega da sola, è a schermo intero e i file scaricati vanno nella cartella **Download**
+(su Android 17, se Chrome chiede «Dispositivi nelle vicinanze», consenti). Su **iPhone**: Safari → Condividi →
+**Aggiungi alla schermata Home**. Dal telefono sfogli i disegni, crei le raccolte, segni preferiti e già ricamati e
+scarichi i file per la macchina; il computer deve restare acceso con OpenHoop aperto. Fuori casa serve
+[Tailscale](https://tailscale.com/) (gratis) sul computer e sul telefono, poi **Attiva l'app sul telefono**.
 
 Se OpenHoop ti è utile puoi [offrirmi un caffè su Ko-fi](https://ko-fi.com/openhoop) ☕.

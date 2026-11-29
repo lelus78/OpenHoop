@@ -4,7 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/brand/favicon.png">
+<link rel="icon" sizes="192x192" href="/brand/icona_192.png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#2c6a56">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OpenHoop">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>/* sul telefono la chiave del QR code resta nell'indirizzo: l'icona sulla schermata Home la ritrova.
+   Android: Chrome installa le app solo in https; con il manifest su http dice «non può essere installata», senza
+   crea un collegamento normale sulla schermata Home (che apre OpenHoop con la chiave). */
+(() => { if (!isSecureContext && !/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) return;
+  const l = document.createElement("link"); l.rel = "manifest"; l.crossOrigin = "use-credentials";
+  l.href = "/manifest.webmanifest" + location.search; document.head.appendChild(l); })();</script>
 <title>OpenHoop</title>
 <script src="/lingua.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -615,10 +627,62 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   aside { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 30; transform: translateX(-100%); transition: transform .2s; }
   aside.open { transform: none; box-shadow: 0 0 40px #0005; }
   .btn.menu-btn { display: inline-flex; }
-  .det .cols, .fili .cols { grid-template-columns: 1fr; }
+  .det .cols, .fili .cols { grid-template-columns: minmax(0, 1fr); }   /* 1fr non scende sotto il contenuto (schede, pulsanti) */
   .det .side { border-left: 0; border-top: 1px solid var(--line); }
   .dlg.det, .dlg.fili { height: 94vh; }
   .top, .grid { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+}
+/* ---------- telefono ---------- */
+.btn.filtri-btn { display: none; }
+.solo-tel { display: none !important; }
+.remoto .solo-tel { display: inline-flex !important; }
+.remoto .solo-pc { display: none !important; }
+.tel-qr { display: flex; flex-wrap: wrap; gap: 14px; margin: 6px 0; }
+.tel-qr .qc { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); max-width: 300px; }
+.tel-qr .qc img { width: 210px; height: 210px; background: #fff; border-radius: 8px; image-rendering: pixelated; }
+.tel-qr .qc code { font-size: .78rem; word-break: break-all; color: var(--muted); }
+.tel-avviso { padding: 8px 12px; border-radius: 9px; background: var(--amber-soft); color: var(--amber); font-size: .85rem; line-height: 1.4; }
+.app-banner { display: flex; gap: 12px; align-items: flex-start; margin: 10px 12px 0; padding: 12px; border-radius: 14px; background: var(--accent-soft); border: 1px solid var(--line); }
+.app-banner img { width: 44px; height: 44px; flex: none; }
+.app-banner .ab-testo { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: .9rem; line-height: 1.35; }
+.app-banner .ab-btn { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.tel-ok { padding: 8px 12px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: .85rem; }
+.tel-passi { margin: 4px 0 0; padding-left: 20px; line-height: 1.5; font-size: .88rem; }
+@media (hover: none) {
+  .card .tick { opacity: .9; }
+  .card .open, .card .fav { opacity: 1; width: 34px; height: 34px; }
+  .card .fav { right: 46px; }
+  .card .ph img.fotoric { display: none; }
+  .card:hover .ph .flags, .card:hover .ph .flag.tel { opacity: 1; }
+}
+@media (max-width: 640px) {
+  .btn.filtri-btn { display: inline-flex; }
+  .btn.filtri-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .top { padding: 10px 12px 8px; gap: 8px; }
+  .top:not(.fa) .filters > :not(.stato) { display: none; }
+  .stato { margin-left: 0; flex-wrap: wrap; }
+  .grid { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); padding: 12px; gap: 10px; }
+  .card { padding: 6px; }
+  .racc-bar { margin: 10px 12px 0 !important; flex-wrap: wrap; }
+  .selbar { left: 8px; right: 8px; transform: none; max-width: none; padding: 8px; gap: 6px; flex-wrap: wrap; }
+  .selbar .thumbs { display: none; }
+  .selbar b { order: -2; padding: 0 6px; }
+  .selbar #bScarica { order: -1; margin-left: auto; }
+  .selbar .btn { height: 34px; padding: 0 10px; }
+  .modal { padding: 8px; }
+  .tabs { overflow-x: auto; scrollbar-width: none; padding: 8px 12px 0; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .det .acts { padding: 10px 12px; position: sticky; bottom: 0; background: var(--surface); z-index: 3; }
+  /* dettaglio: una colonna sola che scorre, l'anteprima ad altezza fissa (senza, «Nel telaio» cresce all'infinito) */
+  .det .cols { display: flex; flex-direction: column; overflow-y: auto; }
+  .det .pv { flex: none; height: 44vh; overflow: hidden; padding: 10px; }
+  .det .side { flex: none; min-height: auto; }
+  .det .pane { flex: none; overflow: visible; padding: 12px; }
+  .det .meta { padding: 12px; }
+  .seg { top: 8px; left: 8px; } .seg button { padding: 0 8px; } .seg button svg { display: none; } .pv .zoombtn { top: 8px; right: 8px; } .pv .qual { display: none; }
+  .pager { padding-bottom: 110px; }
+  input[type=text], input[type=search], input[type=number], input[type=date], select, textarea { font-size: 16px; }   /* iPhone: niente zoom quando si scrive */
+  .det .acts { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -675,9 +739,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
     <div class="grp"><h4>Strumenti</h4>
       <div class="nav">
-        <button id="bDig" title="Trasforma un'immagine in un ricamo"><svg class="i"><use href="#i-spark"/></svg>Digitalizza immagine<span class="n" id="nDig"></span></button>
-        <button id="bImp" title="Aggiungi al catalogo disegni scaricati (Atomm, siti, chiavette): file, cartelle, zip, link"><svg class="i"><use href="#i-plus"/></svg>Importa disegni<span class="n" id="nImp"></span></button>
-        <button id="bSet" title="Cartelle, macchina, formato dei file, telai, fili"><svg class="i"><use href="#i-ruler"/></svg>Impostazioni</button>
+        <button id="bDig" class="solo-pc" title="Trasforma un'immagine in un ricamo"><svg class="i"><use href="#i-spark"/></svg>Digitalizza immagine<span class="n" id="nDig"></span></button>
+        <button id="bImp" class="solo-pc" title="Aggiungi al catalogo disegni scaricati (Atomm, siti, chiavette): file, cartelle, zip, link"><svg class="i"><use href="#i-plus"/></svg>Importa disegni<span class="n" id="nImp"></span></button>
+        <button id="bSet" class="solo-pc" title="Cartelle, macchina, formato dei file, telai, fili"><svg class="i"><use href="#i-ruler"/></svg>Impostazioni</button>
+        <button id="bAppLink" hidden title="Inquadra di nuovo il QR code (un altro computer, o il link «In casa» / «App sul telefono»)"><svg class="i"><use href="#i-ext"/></svg>Cambia collegamento</button>
         <a class="dona" href="https://ko-fi.com/openhoop" target="_blank" rel="noopener" title="OpenHoop è gratis: se ti è utile, offrimi un caffè su Ko-fi"><svg class="i" viewBox="0 0 24 24"><path d="M12 20.5s-7.2-4.4-9.4-8.9A5.3 5.3 0 0 1 12 6.4a5.3 5.3 0 0 1 9.4 5.2c-2.2 4.5-9.4 8.9-9.4 8.9z" fill="#fa5c5c" stroke="none"/></svg>Sostieni OpenHoop</a>
       </div>
     </div>
@@ -708,11 +773,18 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   </aside>
 
   <main id="main">
+    <div id="appBanner" class="app-banner" hidden>
+      <img src="/brand/icona_192.png" alt="">
+      <div class="ab-testo"><b>App OpenHoop per Android</b><span>Più comoda: a schermo intero, senza la barra dell'indirizzo.</span>
+        <div class="ab-btn"><button class="btn primary" id="abInstalla">Installa l'app</button><button class="btn" id="abApri">Ho già l'app</button></div></div>
+      <button class="btn ico" id="abChiudi" title="Non mostrare più"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
     <div class="top">
       <div class="btn-row" style="flex-wrap:nowrap">
         <button class="btn ico menu-btn" id="bMenu" title="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
         <label class="search" style="flex:1"><svg class="i"><use href="#i-search"/></svg>
           <input id="q" type="search" placeholder="Cerca per significato: gatto che dorme, rose rosse, trilli 130x160…" autocomplete="off"></label>
+        <button class="btn ico filtri-btn" id="bFiltri" title="Filtri: telaio, misura, colori, ordine"><svg class="i"><use href="#i-ruler"/></svg></button>
       </div>
       <div class="filters">
         <label class="sel"><svg class="i"><use href="#i-frame"/></svg><select id="fTelaio"></select></label>
@@ -804,6 +876,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         <div class="imp-riga"><button class="btn" id="aggOra">Controlla ora</button><button class="btn pri" id="aggInst" hidden>Aggiorna</button><button class="btn" id="aggIndietro" hidden>Torna alla versione precedente</button></div>
         <div class="hint" id="aggMsg"></div>
         <pre class="agg-note" id="aggNote" hidden></pre>
+      </div></div>
+      <div class="set-passo" id="setTel" hidden><div class="num">8</div><div class="corpo">
+        <b>Usa OpenHoop dal telefono</b>
+        <span class="hint">Dal telefono sfogli i disegni, crei e riempi le raccolte, segni preferiti e già ricamati e scarichi i file per la macchina. In casa basta il Wi-Fi; fuori casa serve Tailscale sul computer e sul telefono. Il computer deve restare acceso con OpenHoop aperto. Entra solo chi inquadra il QR code. Se Windows chiede se consentire «Python» sulle reti private, premi «Consenti».</span>
+        <label class="check"><input type="checkbox" id="telAttivo"> <span>Attiva l'accesso dal telefono (OpenHoop si riavvia)</span></label>
+        <div id="telCorpo" style="display:flex;flex-direction:column;gap:10px"></div>
       </div></div>
     </div>
   </section>
@@ -990,12 +1068,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   <button class="btn" id="bVedi"><svg class="i"><use href="#i-eye"/></svg>Mostra</button>
   <button class="btn" id="bRaccSel"><svg class="i"><use href="#i-folder"/></svg>In raccolta</button>
   <button class="btn" id="bTogliRacc" hidden><svg class="i"><use href="#i-x"/></svg>Togli dalla raccolta</button>
-  <button class="btn" id="bConf" hidden title="Confronta i 2 disegni selezionati affiancati"><svg class="i"><use href="#i-zoom"/></svg>Confronta</button>
-  <button class="btn" id="bComp" title="Metti i disegni selezionati in una composizione"><svg class="i"><use href="#i-plus"/></svg>Componi</button>
+  <button class="btn solo-pc" id="bConf" hidden title="Confronta i 2 disegni selezionati affiancati"><svg class="i"><use href="#i-zoom"/></svg>Confronta</button>
+  <button class="btn solo-pc" id="bComp" title="Metti i disegni selezionati in una composizione"><svg class="i"><use href="#i-plus"/></svg>Componi</button>
   <button class="btn" id="bSpesa"><svg class="i"><use href="#i-cart"/></svg>Fili da comprare</button>
-  <button class="btn" id="bElimina" title="Elimina i selezionati dalla libreria (vanno nel cestino di OpenHoop)"><svg class="i"><use href="#i-trash"/></svg></button>
+  <button class="btn solo-pc" id="bElimina" title="Elimina i selezionati dalla libreria (vanno nel cestino di OpenHoop)"><svg class="i"><use href="#i-trash"/></svg></button>
   <button class="btn" id="bSvuota" title="Svuota la selezione"><svg class="i"><use href="#i-x"/></svg></button>
-  <button class="btn pri" id="bEsporta"><svg class="i"><use href="#i-down"/></svg>Esporta</button>
+  <button class="btn pri solo-pc" id="bEsporta"><svg class="i"><use href="#i-down"/></svg>Esporta</button>
+  <button class="btn pri solo-tel" id="bScarica" title="Scarica sul telefono i file per la macchina (più disegni: uno zip)"><svg class="i"><use href="#i-down"/></svg>Scarica</button>
 </div>
 
 <!-- dettaglio -->
@@ -1052,15 +1131,16 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       </div>
       <div class="acts">
         <button class="btn pri grow" id="dSel"><svg class="i"><use href="#i-check"/></svg><span>Seleziona</span></button>
+        <button class="btn solo-tel" id="dScarica" title="Scarica sul telefono il file per la macchina"><svg class="i"><use href="#i-down"/></svg><span>Scarica</span></button>
         <button class="btn ico" id="dPref" title="Preferito"><svg class="i"><use href="#i-star"/></svg></button>
         <button class="btn ico" id="dRic" title="Già ricamato"><svg class="i"><use href="#i-checkc"/></svg></button>
         <span class="sep"></span>
         <button class="btn" id="dSim" title="Trova disegni simili"><svg class="i"><use href="#i-spark"/></svg>Simili</button>
         <button class="btn" id="dSerie" title="Tutti i disegni della stessa serie (stessa raccolta, stesso nome con numero diverso)"><svg class="i"><use href="#i-grid"/></svg><span>Cerca serie</span></button>
-        <button class="btn" id="dComp" title="Mettilo in una composizione con altri disegni e scritte"><svg class="i"><use href="#i-plus"/></svg><span>Componi</span></button>
-        <button class="btn" id="dPatch" title="Crea una patch (toppa) con bordo attorno a questo disegno"><svg class="i"><use href="#i-frame"/></svg><span>Patch</span></button>
-        <button class="btn ico" id="dApri" title="Apri la cartella del file"><svg class="i"><use href="#i-ext"/></svg></button>
-        <button class="btn ico" id="dElimina" title="Elimina dalla libreria (va nel cestino di OpenHoop)"><svg class="i"><use href="#i-trash"/></svg></button>
+        <button class="btn solo-pc" id="dComp" title="Mettilo in una composizione con altri disegni e scritte"><svg class="i"><use href="#i-plus"/></svg><span>Componi</span></button>
+        <button class="btn solo-pc" id="dPatch" title="Crea una patch (toppa) con bordo attorno a questo disegno"><svg class="i"><use href="#i-frame"/></svg><span>Patch</span></button>
+        <button class="btn ico solo-pc" id="dApri" title="Apri la cartella del file"><svg class="i"><use href="#i-ext"/></svg></button>
+        <button class="btn ico solo-pc" id="dElimina" title="Elimina dalla libreria (va nel cestino di OpenHoop)"><svg class="i"><use href="#i-trash"/></svg></button>
       </div>
     </div>
   </div>
@@ -1273,6 +1353,7 @@ const VISTE = { mini: ["104px", "8px"], pic: ["136px", "10px"], med: ["178px", "
 function applicaVista() {
   const v = VISTE[$("fVista").value] || VISTE.med, g = $("g");
   g.style.setProperty("--card", v[0]); g.style.setProperty("--gap", v[1]);
+  g.style.setProperty("--cols", { mini: 3, pic: 2, med: 2, gra: 1 }[$("fVista").value] || 2);   // sul telefono
   g.classList.toggle("mini", $("fVista").value === "mini");
 }
 // misure: in mm o in pollici (Impostazioni → Misure in). I campi da scrivere restano in mm.
@@ -1283,6 +1364,7 @@ const fMM = (w, h, dec = 1, sep = " × ") => POLL ? `${(w / 25.4).toFixed(2)}${s
   : `${dec ? n1(w) : Math.round(w)}${sep}${dec ? n1(h) : Math.round(h)} mm`;
 let vaghi = false, pag = 0, tot = 0, solo = "", simili = "", serie = "", serieNome = "", autore = "", tema = "", racc = "", INFO = null, cur = null, ultimo = null;
 let SEL = new Map();
+let REMOTO = false;                                 // pagina aperta dal telefono (Impostazioni → Telefono)
 try { SEL = new Map(JSON.parse(localStorage.getItem("ricami_sel") || "[]")); } catch (e) {}
 let SCALE = {};
 try { SCALE = JSON.parse(localStorage.getItem("ricami_scale") || "{}"); } catch (e) {}
@@ -1296,8 +1378,9 @@ async function api(u, body, secondo) {
   let r;
   try { r = await fetch(u, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}); }
   catch (e) {                    // server in riavvio (dopo un riordino o l'analisi delle immagini): aspetta e riprova una volta
-    if (secondo) throw new Error(t("OpenHoop non risponde: la finestra del programma è ancora aperta?"));
-    toast(t("OpenHoop si sta riavviando, un momento…"));
+    if (secondo) throw new Error(REMOTO ? t("Il computer non risponde: è acceso, con OpenHoop aperto? Il telefono è sulla stessa rete?")
+      : t("OpenHoop non risponde: la finestra del programma è ancora aperta?"));
+    toast(REMOTO ? t("Il computer non risponde, riprovo…") : t("OpenHoop si sta riavviando, un momento…"));
     for (let k = 0; k < 45; k++) {
       await new Promise(ok => setTimeout(ok, 1000));
       try { if ((await fetch("/api/setup")).ok) break; } catch (e2) { }
@@ -1305,6 +1388,7 @@ async function api(u, body, secondo) {
     return api(u, body, true);
   }
   const j = await r.json();
+  if (r.status === 403 && j.scollegato) { location.reload(); return new Promise(() => { }); }   // telefono scollegato dal PC: la pagina si ricarica (e dice di rifare il QR code)
   if (!r.ok) throw new Error(j.errore || r.status);
   return j;
 }
@@ -1326,6 +1410,18 @@ document.addEventListener("keydown", e => {
   const aperta = [...document.querySelectorAll(".modal")].reverse().find(m => !m.hidden);
   if (aperta) chiudi(aperta.id);
 });
+// app Android: il tasto Indietro chiude prima quello che è aperto (true); false = niente da chiudere (l'app chiede
+// di premere di nuovo per uscire)
+window.ohIndietro = () => {
+  if (!$("mChiedi").hidden) { $("cNo").click(); return true; }
+  if (!$("zoom").hidden) { $("zoom").hidden = true; return true; }
+  const aperta = [...document.querySelectorAll(".modal")].reverse().find(m => !m.hidden && m.id !== "mChiedi");
+  if (aperta) { chiudi(aperta.id); return true; }
+  if ($("side").classList.contains("open")) { chiudiMenu(); return true; }
+  const top = $("main").querySelector(".top");
+  if (top && top.classList.contains("fa")) { $("bFiltri").click(); return true; }
+  return false;
+};
 
 // ---------------- barra laterale ----------------
 function disegnaTemi() {
@@ -1346,7 +1442,8 @@ async function guardaLavoro() {
   const L = s && s.lavoro, bar = $("lavoroBar");
   if (s === null || (L && L.riavvio)) {
     bar.hidden = false;
-    $("lavoroTxt").innerHTML = t("OpenHoop si sta riavviando, un momento…");
+    $("lavoroTxt").innerHTML = s === null && REMOTO ? t("Il computer non risponde: è acceso, con OpenHoop aperto? Il telefono è sulla stessa rete?")
+      : t("OpenHoop si sta riavviando, un momento…");
     for (let k = 0; k < 90; k++) {
       await new Promise(ok => setTimeout(ok, 1500));
       try {
@@ -1401,6 +1498,10 @@ async function guardaLavoro() {
 }
 function guardaOra() { clearTimeout(GL.t); guardaLavoro(); }
 async function init() {
+  let tel = {};
+  try { tel = await api("/api/telefono"); REMOTO = !!tel.remoto; } catch (e) { }
+  document.body.classList.toggle("remoto", REMOTO);
+  if (REMOTO && tel.apk) bannerApp(tel.apk);
   INFO = await api("/api/info");
   // OpenHoop: archivio non ancora fatto -> pagina del primo avvio al posto del catalogo
   const st = await api("/api/setup").catch(() => null);
@@ -1414,12 +1515,12 @@ async function init() {
   if (!INFO.clip) $("q").placeholder = "Cerca per nome (la ricerca per significato si attiva quando l'analisi delle immagini è pronta)";
   await Promise.all([caricaRaccolte(), aggiornaKit()]);
   carica(); barra();
-  if (location.hash === "#digitalizza" || location.hash === "#simulazione") { if (location.hash === "#simulazione") DIG.vista = "sim"; mostraDig(true); }
+  if (!REMOTO && (location.hash === "#digitalizza" || location.hash === "#simulazione")) { if (location.hash === "#simulazione") DIG.vista = "sim"; mostraDig(true); }
   api("/api/digit").then(b => $("nDig").textContent = b.length || "").catch(() => {});
-  if (location.hash === "#impostazioni") { history.replaceState(null, "", location.pathname); mostraSet(true); }
+  if (!REMOTO && location.hash === "#impostazioni") { history.replaceState(null, "", location.pathname + location.search); mostraSet(true); }
   guardaLavoro();
   const h = location.hash.match(/^#d(\d+)(?:-(\d+))?$/);
-  if (!location.hash) ({ imp: () => mostraImp(true), dig: () => mostraDig(true), set: () => mostraSet(true) }[VISTA.leggi()] || (() => {}))();
+  if (!location.hash && !REMOTO) ({ imp: () => mostraImp(true), dig: () => mostraDig(true), set: () => mostraSet(true) }[VISTA.leggi()] || (() => {}))();
   if (h) await dettaglio(+h[1]);
   if (h && h[2]) { document.querySelector('#dTabs [data-t="mis"]').click(); misura(+h[2]); }
 }
@@ -1444,7 +1545,74 @@ async function caricaRaccolte() {
 }
 async function aggiornaKit() { const r = await api("/api/fili"); $("nKit").textContent = r.kit.length > 1 ? `${r.kit.length} kit` : r.kit[0]; }
 $("bMenu").onclick = () => $("side").classList.toggle("open");
+$("bFiltri").onclick = () => { const a = $("main").querySelector(".top").classList.toggle("fa"); $("bFiltri").classList.toggle("on", a); };
+// tornando su OpenHoop (dal telefono o da un'altra finestra) si rileggono raccolte e disegni: l'altro apparecchio
+// può averli cambiati
+let NASCOSTO = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { NASCOSTO = Date.now(); return; }
+  if (!INFO || !NASCOSTO || Date.now() - NASCOSTO < 15000 || $("main").hidden) return;
+  caricaRaccolte().catch(() => { }); carica(false).catch(() => { });
+});
+// ---------------- telefono: scarica i file per la macchina ----------------
+async function scaricaDisegni(ids) {
+  if (!ids.length) return;
+  const sc = ids.filter(i => SCALE[i] && SCALE[i] !== 100).map(i => `${i}:${SCALE[i]}`).join(",");
+  const u = `/api/scarica?ids=${ids.join(",")}${sc ? "&s=" + sc : ""}`;
+  let pr;
+  try { pr = await api(u + "&prova=1"); } catch (e) { toast(e.message); return; }
+  if (window.OpenHoopApp) OpenHoopApp.scarica(conChiave(u), pr.nome || "");   // app Android: scarica lei (cartella Download)
+  else { const a = document.createElement("a"); a.href = u; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
+  toast(ids.length > 1 ? t("Preparo lo zip con i disegni…") : t("Scarico il file…"));
+}
+// indirizzo completo con la chiave del QR code (una finestra nuova, l'icona di iPhone, l'app: non sempre hanno il cookie)
+function conChiave(u) {
+  const x = new URL(u, location.href), k = new URLSearchParams(location.search).get("chiave");
+  if (k && !x.searchParams.has("chiave")) x.searchParams.set("chiave", k);
+  return x.href;
+}
+// Android nel browser: avviso «Installa l'app». L'app si collega da sola: il link con la chiave va negli appunti
+// (l'app lo legge al primo avvio) o, se c'è già, glielo passa openhoop://collega?u=…
+function bannerApp(apk) {
+  if (!/Android/i.test(navigator.userAgent) || window.OpenHoopApp || localStorage.getItem("oh_no_app")) return;
+  const k = new URLSearchParams(location.search).get("chiave");
+  const link = k ? `${location.origin}/?chiave=${encodeURIComponent(k)}` : "";
+  $("appBanner").hidden = false;
+  $("abApri").hidden = !link;
+  $("abInstalla").onclick = () => {
+    if (link) {                                    // appunti anche senza https (navigator.clipboard vuole https)
+      const ta = document.createElement("textarea");
+      ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0;top:0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (e) { }
+      ta.remove();
+    }
+    toast(t("Scarico l'app: dopo l'installazione aprila e si collega da sola"));
+    location.href = apk;
+  };
+  $("abApri").onclick = () => {
+    location.href = `intent://collega?u=${encodeURIComponent(link)}#Intent;scheme=openhoop;package=io.github.lelus78.openhoop;` +
+      `S.browser_fallback_url=${encodeURIComponent(apk)};end`;
+  };
+  $("abChiudi").onclick = () => { localStorage.setItem("oh_no_app", "1"); $("appBanner").hidden = true; };
+}
+function apriFileTel(u) {
+  if (window.OpenHoopApp) { OpenHoopApp.scarica(conChiave(u), ""); toast(t("Scarico il file…")); }
+  else window.open(conChiave(u), "_blank", "noopener");
+}
+if (window.OpenHoopApp) {                          // app Android: inquadrare un altro QR code (altro computer, Tailscale)
+  $("bAppLink").hidden = false;
+  $("bAppLink").onclick = () => { chiudiMenu(); OpenHoopApp.cambiaCollegamento(); };
+}
+$("bScarica").onclick = () => scaricaDisegni([...SEL.keys()]);
+$("dScarica").onclick = () => { if (cur) scaricaDisegni([cur.i]); };
 function chiudiMenu() { $("side").classList.remove("open"); }
+// menu laterale aperto (telefono, finestra stretta): un tocco fuori lo chiude e non fa altro (niente scheda selezionata)
+document.addEventListener("click", e => {
+  const sd = $("side");
+  if (!sd.classList.contains("open") || sd.contains(e.target) || e.target.closest(".menu-btn")) return;
+  sd.classList.remove("open"); e.stopPropagation(); e.preventDefault();
+}, true);
 
 // ---------------- ricerca e griglia ----------------
 async function carica(top = true) {
@@ -1891,10 +2059,11 @@ $("dRaccList").onclick = async e => {
 };
 $("dRaccAgg").onclick = async () => {
   const nome = $("dRaccNome").value.trim(); if (!nome) return;
-  await api("/api/raccolta", { azione: "aggiungi", nome, ids: [cur.i] });
+  try { await api("/api/raccolta", { azione: "aggiungi", nome, ids: [cur.i] }); } catch (e) { toast(e.message); return; }
   if (!cur.raccolte.includes(nome)) cur.raccolte.push(nome);
   $("dRaccNome").value = ""; disegnaRacc(); caricaRaccolte(); toast(`Aggiunto a «${nome}»`);
 };
+$("dRaccNome").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("dRaccAgg").click(); } };
 document.addEventListener("keydown", e => {
   if ($("mDet").hidden || !$("zoom").hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   if (e.key === "t" || e.key === "T") { vistaTel = !vistaTel; mostraVista(); }
@@ -2058,9 +2227,10 @@ $("bRaccSel").onclick = () => chiediRaccolta([...SEL.keys()], `Aggiungi ${SEL.si
 $("bNuovaRacc").onclick = () => chiediRaccolta([...SEL.keys()], SEL.size ? `Nuova raccolta con ${SEL.size} disegni` : "Nuova raccolta");
 $("rOk").onclick = async () => {
   const nome = $("rNome").value.trim(); if (!nome) return;
-  await api("/api/raccolta", { azione: "aggiungi", nome, ids: raccIds });
+  try { await api("/api/raccolta", { azione: "aggiungi", nome, ids: raccIds }); } catch (e) { toast(e.message); return; }
   chiudi("mRacc"); await caricaRaccolte(); toast(raccIds.length ? `${raccIds.length} disegni in «${nome}»` : `Raccolta «${nome}» creata`);
 };
+$("rNome").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("rOk").click(); } };   // «Vai» sulla tastiera del telefono
 
 // ---------------- diario ----------------
 $("dDiarioNuovo").onclick = () => {
@@ -2283,7 +2453,10 @@ function mostraAllegati() {
 }
 document.addEventListener("click", e => {
   const l = e.target.closest("#dAllegati .dlink");
-  if (l) api(`/api/allegato?i=${cur.i}&f=${encodeURIComponent(l.dataset.f)}`).catch(err => toast(err.message));
+  if (!l) return;
+  const u = `/api/allegato?i=${cur.i}&f=${encodeURIComponent(l.dataset.f)}`;
+  if (REMOTO) apriFileTel(u);                     // dal telefono il file arriva nel browser (o nell'app)
+  else api(u).catch(err => toast(err.message));
 });
 
 // ---------------- aggiornamenti: avviso in basso a destra + Impostazioni §7 ----------------
@@ -2309,6 +2482,76 @@ function aggMostra(r) {
   clearTimeout(AGGS.t);
   if (r.attivo) AGGS.t = setTimeout(aggCarica, 1500);      // finito: il server si riavvia e la pagina si ricarica
 }
+// ---------------- Impostazioni → Usa OpenHoop dal telefono ----------------
+const TELS = { info: null };
+async function telCarica(forza) {
+  let r;
+  try { r = TELS.info = await api("/api/telefono" + (forza ? "?forza=1" : "")); }
+  catch (e) { $("telCorpo").innerHTML = `<div class="tel-avviso">${esc(e.message)}</div>`; return; }
+  $("telAttivo").checked = r.attivo;
+  const c = $("telCorpo");
+  if (!r.attivo) { c.innerHTML = ""; return; }
+  if (!r.in_ascolto || r.riavvio) { c.innerHTML = `<div class="tel-ok">${t("OpenHoop si sta riavviando, un momento…")}</div>`; return; }
+  const nomi = { app: t("App sul telefono (ovunque, con Tailscale)"), casa: t("In casa (Wi-Fi o cavo)"), tailscale: t("Ovunque, con Tailscale") };
+  const app = r.app, appOn = app && app.stato === "acceso";
+  let h = r.indirizzi.length
+    ? `<div class="tel-qr">` + r.indirizzi.map((a, k) => `<div class="qc"><b>${esc(nomi[a.tipo] || a.tipo)}</b>` +
+        (r.qr ? `<img src="/api/telefono/qr.svg?n=${k}&t=${Date.now()}" alt="QR code">` : "") +
+        `<code>${esc(a.url)}</code><button class="btn" data-copia="${k}">${t("Copia il link")}</button></div>`).join("") + `</div>`
+    : `<div class="tel-avviso">${t("Il computer non è collegato a una rete: collegalo al Wi-Fi o al cavo di casa e riapri le impostazioni.")}</div>`;
+  h += `<ol class="tel-passi"><li>${t("Inquadra il QR code con la fotocamera del telefono (o mandati il link) e aprilo.")}</li>` +
+    `<li>${t("Su iPhone, per averlo come un'app: in Safari tocca Condividi → «Aggiungi alla schermata Home».")}</li>` +
+    `<li>${t("Su Android, nella pagina che si apre tocca «Installa l'app»: dopo l'installazione l'app si collega da sola, senza inquadrare di nuovo il QR code.")}</li>` +
+    `<li>${t("Se Chrome su Android apre le sue impostazioni e chiede «Dispositivi nelle vicinanze», tocca Autorizzazioni → Dispositivi nelle vicinanze → Consenti: serve per raggiungere il computer di casa (Android 17).")}</li></ol>`;
+  if (app && app.https && !appOn)
+    h += `<div class="tel-avviso">${t("Per usare OpenHoop anche fuori casa: installa Tailscale anche sul telefono, accedi con lo stesso account e premi «Attiva l'app sul telefono».")}` +
+      (app.stato === "occupato" ? `<br>${t("Attenzione: la porta https di Tailscale ora porta a")} <code>${esc(app.altro)}</code>; ${t("premendo il pulsante passa a OpenHoop.")}` : "") +
+      `<div class="imp-riga" style="margin-top:8px"><button class="btn primary" id="telApp">${t("Attiva l'app sul telefono")}</button></div></div>`;
+  else if (app && !app.https)
+    h += `<div class="tel-avviso">${t("Per usare OpenHoop fuori casa con Tailscale: nella console di Tailscale (login.tailscale.com → DNS) attiva «MagicDNS» e «HTTPS Certificates», poi riapri le impostazioni.")}</div>`;
+  else if (!app)
+    h += `<span class="hint">${t("Per usare OpenHoop anche fuori casa serve Tailscale (gratis) sul computer e sul telefono.")}</span>`;
+  const rete = r.rete || {};
+  if (Object.values(rete.reti || {}).includes("Public"))
+    h += `<div class="tel-avviso">${t("Windows considera la rete di casa «pubblica» e non lascia entrare il telefono. Apri Impostazioni di Windows → Rete e Internet → la tua rete (Wi-Fi o Ethernet) → Tipo di profilo di rete: «Privata».")}</div>`;
+  if (rete.bloccato) h += `<div class="tel-avviso">${t("Il firewall di Windows blocca OpenHoop: premi «Sblocca nel firewall».")}</div>`;
+  h += `<div class="imp-riga"><button class="btn" id="telFw">${t("Sblocca nel firewall")}</button><button class="btn" id="telNuova">${t("Scollega tutti i telefoni")}</button>` +
+    (appOn ? `<button class="btn" id="telAppOff">${t("Spegni l'app sul telefono")}</button>` : "") + `</div>` +
+    `<span class="hint">${rete.regola ? t("Firewall: l'accesso dal telefono è già sbloccato.")
+      : t("Se il telefono non si collega: deve essere sulla stessa rete Wi-Fi del computer; poi premi «Sblocca nel firewall» (Windows chiede il permesso).")}</span>`;
+  c.innerHTML = h;
+}
+$("telAttivo").onchange = async () => {
+  const on = $("telAttivo").checked;
+  try {
+    const r = await api("/api/telefono", { azione: on ? "attiva" : "disattiva" });
+    if (r.in_ascolto !== on) { $("telCorpo").innerHTML = `<div class="tel-ok">${t("OpenHoop si sta riavviando, un momento…")}</div>`; guardaOra(); }
+    else telCarica();
+  } catch (e) { $("telAttivo").checked = !on; toast(e.message); }
+};
+$("telCorpo").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.copia != null) {
+    const u = TELS.info.indirizzi[+b.dataset.copia].url;
+    try { await navigator.clipboard.writeText(u); toast(t("Link copiato: mandatelo sul telefono e aprilo")); } catch (err) { toast(u); }
+  } else if (b.id === "telFw") {
+    b.disabled = true; toast(t("Windows chiede il permesso: conferma con «Sì»"));
+    try { const r = await api("/api/telefono", { azione: "firewall" }); toast(r.firewall_ok ? t("Firewall sbloccato per il telefono") : t("Non fatto: Windows non ha dato il permesso")); }
+    catch (err) { toast(err.message); }
+    telCarica();
+  } else if (b.id === "telApp" || b.id === "telAppOff") {
+    const on = b.id === "telApp";
+    if (!on && !await chiedi({ titolo: t("Spegnere l'app sul telefono?"), testo: t("Le app installate sui telefoni smettono di funzionare finché non la riaccendi."), ok: t("Spegni") })) return;
+    b.disabled = true; if (on) toast(t("Accendo l'app con Tailscale…"));
+    try { await api("/api/telefono", { azione: on ? "app_accendi" : "app_spegni" }); if (on) toast(t("App accesa: inquadra il QR code «App sul telefono»")); }
+    catch (err) { toast(err.message); }
+    telCarica(true);
+  } else if (b.id === "telNuova") {
+    if (!await chiedi({ titolo: t("Scollegare tutti i telefoni?"), testo: t("I link e le icone sulla schermata Home smettono di funzionare: per ricollegare un telefono inquadri il QR code nuovo."), ok: t("Scollega"), pericolo: true })) return;
+    try { await api("/api/telefono", { azione: "nuova_chiave" }); toast(t("Telefoni scollegati: c'è un QR code nuovo")); } catch (err) { toast(err.message); }
+    telCarica();
+  }
+};
 async function aggCarica() { try { aggMostra(await api("/api/aggiornamento")); } catch (e) { clearTimeout(AGGS.t); AGGS.t = setTimeout(aggCarica, 3000); } }
 async function aggFai(azione, valore) {
   try { aggMostra(await api("/api/aggiornamento", { azione, valore })); if (azione !== "auto" && azione !== "controlla") guardaOra(); }
@@ -2429,6 +2672,7 @@ async function setCarica() {
   $("setSotto").hidden = !primo;
   $("setVai").hidden = !primo; $("setSalva").hidden = primo; $("setRifai").hidden = primo; $("setCestino").hidden = primo;
   $("setSistema").hidden = primo; if (!primo) sisCarica();
+  $("setTel").hidden = primo; if (!primo) telCarica();
   aggCarica();
   $("setLingua").value = c.lingua || "it";
   SET.sorgenti = [...(c.sorgenti || [])];

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="benvenuto_testo">Sul computer apri OpenHoop → Impostazioni → «Usa OpenHoop dal telefono» e inquadra uno dei QR code («In casa» o «App sul telefono»).</string>
+    <string name="btn_scansiona">Inquadra il QR code</string>
+    <string name="btn_incolla">Incolla il link</string>
+    <string name="scan_prompt">Inquadra il QR code di OpenHoop (Impostazioni → Usa OpenHoop dal telefono)</string>
+    <string name="link_non_valido">Questo non è il QR code di OpenHoop: usa quello in Impostazioni → «Usa OpenHoop dal telefono».</string>
+    <string name="errore_titolo">Il computer non risponde</string>
+    <string name="errore_testo">È acceso, con OpenHoop aperto? Il telefono è sulla stessa rete Wi-Fi del computer (o con Tailscale acceso)?</string>
+    <string name="btn_riprova">Riprova</string>
+    <string name="btn_cambia">Cambia collegamento</string>
+    <string name="scollegato_titolo">Telefono non collegato</string>
+    <string name="scollegato_testo">OpenHoop sul computer non riconosce più questo telefono (forse è stato premuto «Scollega tutti i telefoni»): inquadra di nuovo il QR code.</string>
+    <string name="incolla_titolo">Link di OpenHoop</string>
+    <string name="ok">OK</string>
+    <string name="annulla">Annulla</string>
+    <string name="esci_ancora">Premi di nuovo Indietro per uscire</string>
+    <string name="scarico" formatted="true">Scarico %1$s nella cartella Download…</string>
+    <string name="scaricato" formatted="true">%1$s scaricato nella cartella Download</string>
+    <string name="download_fallito">Download non riuscito: riprova</string>
+    <string name="permesso_scrittura">Serve il permesso per salvare nella cartella Download</string>
+    <string name="foto">Foto</string>
+    <string name="nessuna_app">Nessuna app per aprirlo</string>
+    <string name="collega_conferma" formatted="true">Collegare l\'app a %1$s?</string>
+    <string name="collegata" formatted="true">Collegata a %1$s</string>
+</resources>
