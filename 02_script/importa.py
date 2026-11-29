@@ -1,6 +1,6 @@
 """Importazione di disegni nuovi nel catalogo (file trascinati, una cartella, un link).
 
-Legge zip (anche uno dentro l'altro), progetti xTool Studio (.xs, vedi xs_in_pes.py) e tutti i formati da ricamo
+Legge zip, RAR, 7z, LHA (anche uno dentro l'altro), progetti xTool Studio (.xs, vedi xs_in_pes.py) e tutti i formati da ricamo
 che legge pyembroidery (stessa preferenza di riordina.py: se lo stesso disegno c'è in più formati vince il PES).
 Per ogni disegno: PES con l'angolo in alto a sinistra a 0,0 (Innov-is), misure, colori, punti, sequenza dei fili e
 «firma» (densità dei punti su una griglia 8×8, la stessa di riordina.py per riconoscere i doppioni).
@@ -12,7 +12,9 @@ import io
 import ipaddress
 import os
 import re
+import shutil
 import socket
+import subprocess
 import tempfile
 import urllib.parse
 import urllib.request
@@ -25,7 +27,11 @@ import riordina as RI
 import xs_in_pes as XS
 
 FORMATI = set(RI.FORMATI) | {".xs"}
-ACCETTATI = FORMATI | {".zip"}
+# archivi: lo zip si legge con Python; gli altri (RAR, 7z, LHA dei siti giapponesi, tar…) si scompattano con il tar di
+# Windows (libarchive, c'è da Windows 10) o con 7-Zip se installato, e si riscrivono come zip (archivio_in_zip)
+ALTRI_ARCHIVI = {".rar", ".7z", ".lzh", ".lha", ".tar", ".tgz", ".cab"}
+ARCHIVI = {".zip"} | ALTRI_ARCHIVI
+ACCETTATI = FORMATI | ARCHIVI
 MAX_FILE = 3000                      # disegni di uno zip scaricato da un link (in memoria)
 MAX_CARTELLA = 200_000               # file di una cartella del disco (vanno in coda uno alla volta)
 BLOCCO = 300                         # disegni letti insieme da uno zip del disco (gli zip grandi non stanno in memoria)
@@ -84,6 +90,73 @@ def _nomi_zip(z):
     return z
 
 
+def _scompattatori():
+    """Programmi per scompattare: prima 7-Zip se c'è (legge anche i nomi giapponesi), poi il tar di Windows
+    (libarchive, c'è da Windows 10: RAR, 7z, LHA, CAB, tar; salta i nomi fuori dalla codifica di Windows).
+    -> [funzione(src, cartella) -> comando]"""
+    out = []
+    s = next((p for p in (shutil.which("7z"), *(os.path.join(os.environ[v], "7-Zip", "7z.exe")
+              for v in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(v))) if p and os.path.isfile(p)), None)
+    if s:
+        out.append(lambda src, cart: [s, "x", "-y", "-p-", "-o" + cart, src])   # -p-: con password non resta in attesa
+    win = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "tar.exe")
+    t = win if os.path.isfile(win) else shutil.which("bsdtar")
+    if t:
+        out.append(lambda src, cart: [t, "-x", "-f", src, "-C", cart])   # non scrive fuori da cart («..», assoluti)
+    return out
+
+
+MAX_SCOMPATTATO = 8_000_000_000
+
+
+def archivio_in_zip(src, dst):
+    """RAR, 7z, LHA… sul disco -> zip in dst (senza comprimere: è solo un passaggio verso ZipDisco/_zip).
+    Se un programma ne apre solo una parte (errore a metà) si prova il prossimo e si tiene quello con più file."""
+    progr = _scompattatori()
+    if os.path.splitext(src)[1].lower() in (".tar", ".tgz"):
+        progr.reverse()                                         # 7-Zip toglierebbe solo il gzip, lasciando un .tar
+    if not progr:
+        raise ValueError("per questo archivio serve 7-Zip (7-zip.org): installalo, oppure scompatta l'archivio e importa la cartella")
+    with tempfile.TemporaryDirectory(prefix="openhoop_arch_") as base:
+        migliore = None                                         # (n. file, cartella)
+        for k, comando in enumerate(progr):
+            cart = os.path.join(base, str(k))
+            os.makedirs(cart)
+            try:
+                r = subprocess.run(comando(src, cart), capture_output=True, timeout=1800, stdin=subprocess.DEVNULL,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            n = sum(len(fn) for _dp, _dn, fn in os.walk(cart))
+            if n and (migliore is None or n > migliore[0]):
+                migliore = (n, cart)
+            if n and r.returncode == 0:
+                break
+        if migliore is None:
+            raise ValueError("archivio rovinato, incompleto o con password: non si riesce ad aprirlo")
+        cart = migliore[1]
+        voci = [os.path.join(dp, f) for dp, _dn, fn in os.walk(cart) for f in fn]
+        voci = [p for p in voci if os.path.isfile(p) and not os.path.islink(p)]
+        if sum(os.path.getsize(p) for p in voci) > MAX_SCOMPATTATO:
+            raise ValueError("archivio troppo grande")
+        with zipfile.ZipFile(dst, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+            for p in voci:
+                z.write(p, os.path.relpath(p, cart).replace("\\", "/"))
+    return dst
+
+
+def archivio_byte_in_zip(nome, raw):
+    """Come archivio_in_zip ma in memoria (archivio dentro uno zip, o scaricato da un link)."""
+    with tempfile.TemporaryDirectory(prefix="openhoop_arch_") as d:
+        b, e = os.path.splitext(os.path.basename(nome.replace("\\", "/")))
+        src = os.path.join(d, (re.sub(r'[<>:"/\|?*]', "_", b)[:80] or "a") + e.lower())
+        with open(src, "wb") as fh:
+            fh.write(raw)
+        dst = archivio_in_zip(src, os.path.join(d, "a.zip"))
+        with open(dst, "rb") as fh:
+            return fh.read()
+
+
 def _zip(nome, raw, out, prof=0, tot=None, allegati=None):
     """Scompatta in memoria (anche zip dentro zip, fino a 3 livelli). out: [(percorso_relativo, byte)].
     allegati (lista o None): ci finiscono [(percorso_relativo, byte)] di PDF, istruzioni, tabelle dei colori."""
@@ -113,7 +186,7 @@ def _zip(nome, raw, out, prof=0, tot=None, allegati=None):
             continue
         if e not in ACCETTATI:
             continue
-        k = i.filename if e in (".zip", ".xs") else _chiave(i.filename)
+        k = i.filename if e in ARCHIVI or e == ".xs" else _chiave(i.filename)
         if k not in migliore or scelta(e, i.file_size) < scelta(os.path.splitext(migliore[k].filename)[1].lower(), migliore[k].file_size):
             migliore[k] = i
     for k, i in list(migliore.items()):
@@ -128,11 +201,22 @@ def _zip(nome, raw, out, prof=0, tot=None, allegati=None):
             raise ValueError("archivio troppo grande")
         dati = z.read(i)
         rel = base + "/" + i.filename
-        if e == ".zip":
+        if e in ARCHIVI:
             if prof < 3:
-                _zip(rel, dati, out, prof + 1, tot, allegati)
+                _archivio(rel, dati, out, prof + 1, tot, allegati)
         else:
             out.append((rel, dati))
+
+
+def _archivio(nome, raw, out, prof, tot, allegati):
+    """Zip, RAR, 7z… dentro un altro archivio: un archivio rovinato si salta, il resto va avanti."""
+    try:
+        if os.path.splitext(nome)[1].lower() in ALTRI_ARCHIVI:
+            raw = archivio_byte_in_zip(nome, raw)
+        _zip(nome, raw, out, prof, tot, allegati)
+    except ValueError as e:
+        if "disegni" in str(e) or "grande" in str(e):
+            raise
 
 
 _SUFF_FORMATO = re.compile(r"(?:[\s_.\-]+in)?[\s_.\-]+(?:" + "|".join(sorted((e.strip(".") for e in FORMATI), key=len, reverse=True))
@@ -153,11 +237,11 @@ def _chiave(rel):
 
 
 def espandi(nome, raw, allegati=None):
-    """Un file (o uno zip) -> [(percorso_relativo, byte)] dei soli file da ricamo (allegati: vedi _zip)."""
+    """Un file (o un archivio) -> [(percorso_relativo, byte)] dei soli file da ricamo (allegati: vedi _zip)."""
     e = os.path.splitext(nome)[1].lower()
-    if e == ".zip":
+    if e in ARCHIVI:
         out = []
-        _zip(nome, raw, out, allegati=allegati)
+        _zip(nome, archivio_byte_in_zip(nome, raw) if e in ALTRI_ARCHIVI else raw, out, allegati=allegati)
         return out
     return [(nome, raw)] if e in FORMATI else []
 
@@ -394,7 +478,7 @@ def file_in_cartella(cartella, giorni=None):
             p = os.path.join(dp, f)
             if os.path.splitext(f)[1].lower() in ACCETTATI:
                 try:
-                    if os.path.getmtime(p) >= limite and (p.lower().endswith(".zip") or os.path.getsize(p) < MAX_BYTE):
+                    if os.path.getmtime(p) >= limite and (os.path.splitext(p)[1].lower() in ARCHIVI or os.path.getsize(p) < MAX_BYTE):
                         out.append(p)
                 except OSError:
                     pass
@@ -402,7 +486,7 @@ def file_in_cartella(cartella, giorni=None):
     migliore = {}
     for p in out:
         e = os.path.splitext(p)[1].lower()
-        k = p if e in (".zip", ".xs") else _chiave(os.path.relpath(p, cartella))
+        k = p if e in ARCHIVI or e == ".xs" else _chiave(os.path.relpath(p, cartella))
         if k not in migliore or scelta(e, _dim(p)) < scelta(os.path.splitext(migliore[k])[1].lower(), _dim(migliore[k])):
             migliore[k] = p
     out = list(migliore.values())
@@ -513,7 +597,7 @@ class ZipDisco:
                 self.all_dir.setdefault(_dir(i.filename), []).append(i)
             if e not in ACCETTATI:
                 continue
-            k = i.filename if e in (".zip", ".xs") else _chiave(i.filename)
+            k = i.filename if e in ARCHIVI or e == ".xs" else _chiave(i.filename)
             if k not in migliore or scelta(e, i.file_size) < scelta(os.path.splitext(migliore[k].filename)[1].lower(), migliore[k].file_size):
                 migliore[k] = i
         self.voci = sorted(migliore.values(), key=lambda i: (_dir(i.filename), i.filename.lower()))
@@ -530,9 +614,9 @@ class ZipDisco:
                     dati = self.z.read(i)
                 except Exception:
                     continue                                  # voce rovinata: si salta, il resto va avanti
-                if e == ".zip":
+                if e in ARCHIVI:
                     try:
-                        _zip(rel, dati, files, 1, [0, 0], allegati)
+                        _archivio(rel, dati, files, 1, [0, 0], allegati)
                     except ValueError:
                         pass
                 else:
@@ -583,6 +667,10 @@ def scarica_link(url):
     if os.path.splitext(nome)[1].lower() not in ACCETTATI:
         if raw[:2] == b"PK":
             nome += ".zip"
+        elif raw[:4] == b"Rar!":
+            nome += ".rar"
+        elif raw[:6] == bytes.fromhex("377abcaf271c"):
+            nome += ".7z"
         elif "html" in ct:
             raise ValueError("il link porta a una pagina, non a un file: su siti come Atomm scarica il file a mano "
                              "(serve il tuo accesso) e trascinalo qui, o usa la cartella Download")

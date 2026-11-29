@@ -821,12 +821,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
     <header>
       <button class="btn ico menu-btn" id="bMenuImp" title="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
       <h2>Importa disegni</h2>
-      <span class="hint">PES, DST, JEF, VP3, EXP, HUS… anche dentro gli zip, e i progetti xTool (.xs) di Atomm. I doppioni vengono segnalati.</span>
+      <span class="hint">PES, DST, JEF, VP3, EXP, HUS… anche dentro zip, RAR, 7z e LHA, e i progetti xTool (.xs) di Atomm. I doppioni vengono segnalati.</span>
       <button class="btn" id="impVediNuovi" style="margin-left:auto">Vedi gli aggiunti di recente</button>
     </header>
     <div class="imp">
       <div class="imp-fonti">
-        <div class="drop" id="impDrop" tabindex="0"><svg class="i"><use href="#i-plus"/></svg>Trascina qui file o zip<br><span class="hint">o cliccami per sceglierli</span></div>
+        <div class="drop" id="impDrop" tabindex="0"><svg class="i"><use href="#i-plus"/></svg>Trascina qui file o archivi (zip, rar, 7z)<br><span class="hint">o cliccami per sceglierli</span></div>
         <input type="file" id="impFile" multiple hidden>
         <div class="imp-box">
           <b>Da una cartella</b>
@@ -836,7 +836,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         </div>
         <div class="imp-box">
           <b>Da un link</b>
-          <div class="imp-riga"><input id="impLink" type="text" placeholder="link diretto a un file .zip, .pes, .xs…" spellcheck="false"><button class="btn" id="impLinkVai">Scarica</button></div>
+          <div class="imp-riga"><input id="impLink" type="text" placeholder="link diretto a un file .zip, .rar, .7z, .pes, .xs…" spellcheck="false"><button class="btn" id="impLinkVai">Scarica</button></div>
           <span class="hint">Siti che chiedono l'accesso (Atomm): scarica a mano e usa «Cartella Download».</span>
         </div>
       </div>

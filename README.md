@@ -49,7 +49,7 @@ open source and tested on real stitch-outs: if something doesn't work on your ma
 - **Compositions** of several designs with **lettering** in 140 embroidery fonts.
 - **Digitizer** for simple flat-colour images, with stitch-by-stitch simulation; **find free designs** online
   (translated search, licences shown).
-- **Import** new downloads: files, zips, folders, links and xTool/Atomm `.xs` projects; duplicates are detected
+- **Import** new downloads: files, zip/RAR/7z/LHA archives, folders, links and xTool/Atomm `.xs` projects; duplicates are detected
   (also between files of the same download), shown side by side, and the file in your machine's format is kept.
   PDF instructions and colour charts stay next to the design.
 - **Fix your library** without starting over: attach the instructions left in the original folders, give clear names,

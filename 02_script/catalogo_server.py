@@ -2201,7 +2201,21 @@ GRANDE = int(os.environ.get("OPENHOOP_GRANDE") or 3000)    # oltre: i disegni gi
 
 
 def _imp_zip_disco(IM, val, fonte):
+    if os.path.splitext(val[0])[1].lower() in IM.ALTRI_ARCHIVI:          # RAR, 7z, LHA…: prima in uno zip temporaneo
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="openhoop_arch_") as d:
+            _IMP_STATO["ora"] = f"{fonte} · apro l'archivio"
+            tmp = IM.archivio_in_zip(val[0], os.path.join(d, "archivio.zip"))
+            _imp_zip_disco(IM, (tmp,) + tuple(val[1:]), fonte)
+        return
     zd = IM.ZipDisco(val[0], val[1])
+    try:
+        _imp_zip_blocchi(IM, zd, val, fonte)
+    finally:
+        zd.z.close()
+
+
+def _imp_zip_blocchi(IM, zd, val, fonte):
     grande = zd.totale > GRANDE or (len(val) > 2 and bool(val[2]))
     sorgenti = _imp_sorgenti()
     in_attesa = _Attesa()
@@ -2252,8 +2266,8 @@ def _imp_lavoratore():
             _imp_coda_salva()
         try:
             allegati = []                                    # PDF, istruzioni, tabelle dei colori
-            if tipo == "percorso" and val[0].lower().endswith(".zip") and os.path.isfile(val[0]):
-                _imp_zip_disco(IM, val, fonte)               # a blocchi, anche zip da 1 GB
+            if tipo == "percorso" and os.path.splitext(val[0])[1].lower() in IM.ARCHIVI and os.path.isfile(val[0]):
+                _imp_zip_disco(IM, val, fonte)               # a blocchi, anche zip da 1 GB (RAR, 7z… passano da uno zip)
                 raise _FattoZip()
             if tipo == "disco":
                 _imp_cartella_disco(IM, val)                 # cartella enorme, a blocchi
@@ -2818,7 +2832,7 @@ def imp_cartella(body):
             dn[:] = [x for x in dn if not x.startswith((".", "$", "_"))]
             for f in fn:
                 e = os.path.splitext(f)[1].lower()
-                if e == ".zip":
+                if e in IM.ARCHIVI:
                     zips.append(os.path.join(dp, f))
                 elif e in IM.FORMATI:
                     sciolti += 1
@@ -2829,13 +2843,13 @@ def imp_cartella(body):
             return dict(imp_accoda(voci), trovati=sciolti + len(zips))
     files = IM.file_in_cartella(cart, giorni)
     if not files:
-        raise ValueError("nessun file da ricamo o zip in quella cartella" + (f" negli ultimi {giorni:g} giorni" if giorni else ""))
+        raise ValueError("nessun file da ricamo o archivio (zip, rar, 7z…) in quella cartella" + (f" negli ultimi {giorni:g} giorni" if giorni else ""))
     # le sottocartelle diventano la raccolta (D:\Nuovi\Natale 2026\renna.pes -> raccolta «Natale 2026»)
     # cartella grande (molti file o zip pesanti): i disegni già in libreria si saltano invece di metterli in attesa
     peso = 0
     for f in files:
         try:
-            peso += os.path.getsize(f) if f.lower().endswith(".zip") else 0
+            peso += os.path.getsize(f) if os.path.splitext(f)[1].lower() in IM.ARCHIVI else 0
         except OSError:
             pass
     grande = len(files) > GRANDE or peso > 300_000_000
@@ -2846,7 +2860,7 @@ def imp_cartella(body):
 # ---------------- OpenHoop: primo avvio, impostazioni, riordino e indicizzazione in sottofondo ----------------
 _LAVORO = {"tipo": "", "fatti": 0, "totale": 0, "msg": "", "finito": False, "errore": ""}
 _LAV_PROC = [None]
-ESTENSIONI_RICAMO = {e.lower() for e in __import__("riordina").FORMATI} | {".zip", ".xs"}
+ESTENSIONI_RICAMO = {e.lower() for e in __import__("riordina").FORMATI} | {".xs"} | __import__("importa").ARCHIVI
 
 
 def setup_info():
