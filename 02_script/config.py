@@ -11,6 +11,9 @@ Campi:
   unita         "mm" | "in"
   fili          marca di fili predefinita (fili.marche())
   pronto        True quando il primo riordino è finito
+  copia_cartella  dove tenere la copia di sicurezza ("" = nessuna; vedi copia.py)
+  copia_cosa      "tutto" (disegni + catalogo) | "dati" (solo il catalogo)
+  copia_ogni      giorni tra una copia automatica e l'altra: 1, 7 o 0 (solo a mano)
 """
 import json
 import os

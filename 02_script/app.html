@@ -883,6 +883,31 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         <label class="check"><input type="checkbox" id="telAttivo"> <span>Attiva l'accesso dal telefono (OpenHoop si riavvia)</span></label>
         <div id="telCorpo" style="display:flex;flex-direction:column;gap:10px"></div>
       </div></div>
+      <div class="set-passo" id="setCopia"><div class="num">9</div><div class="corpo">
+        <b>Copia di sicurezza</b>
+        <span class="hint">Se il disco si rompe, perdi disegni, preferiti, raccolte e diario. OpenHoop ne tiene una copia dove scegli tu: un disco esterno, una chiavetta, il NAS o una cartella di rete. Copia solo quello che è cambiato e non cancella niente: i file tolti dall'archivio restano nella copia per 30 giorni.</span>
+        <div id="copiaFai" style="display:flex;flex-direction:column;gap:10px">
+          <label class="field">Dove tengo la copia<div class="imp-riga"><input id="copiaCartella" type="text" spellcheck="false" placeholder="es. E:\ oppure \\NAS\Backup"><button class="btn" id="copiaSfoglia">Sfoglia…</button></div></label>
+          <span class="hint">Per il NAS o un'altra cartella di rete scrivi l'indirizzo (es. \\NAS\Backup). Se Windows chiede una password, apri prima quella cartella da Esplora file e scegli «Memorizza credenziali».</span>
+          <div class="set-griglia">
+            <label class="field">Cosa copio<select id="copiaCosa"><option value="tutto">Tutto: disegni e dati del catalogo</option><option value="dati">Solo i dati: preferiti, raccolte, diario, digitalizzati (senza disegni)</option></select></label>
+            <label class="field">Quando<select id="copiaOgni"><option value="1">Ogni giorno, da sola</option><option value="7">Ogni settimana, da sola</option><option value="0">Solo quando premo il pulsante</option></select></label>
+          </div>
+          <div class="imp-riga"><button class="btn pri" id="copiaOra">Fai la copia adesso</button><button class="btn" id="copiaFerma" hidden>Ferma</button></div>
+          <div class="set-lavoro" id="copiaLav" hidden><div class="barra"><i id="copiaBarra"></i></div><span class="hint" id="copiaLavMsg"></span></div>
+          <div class="hint" id="copiaMsg"></div>
+        </div>
+        <details id="copiaRip">
+          <summary>Ripristina da una copia</summary>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+            <span class="hint">Rimette i disegni e i dati di una copia di sicurezza, anche su un computer nuovo. I file dell'archivio che il ripristino sostituisce vengono prima messi da parte (in _catalogo\prima_del_ripristino). Alla fine OpenHoop si riavvia.</span>
+            <label class="field">Cartella della copia<div class="imp-riga"><input id="ripCartella" type="text" spellcheck="false" placeholder="es. E:\OpenHoop - copia di sicurezza"><button class="btn" id="ripSfoglia">Sfoglia…</button><button class="btn" id="ripLeggi">Controlla</button></div></label>
+            <div class="hint" id="ripInfo"></div>
+            <label class="field" id="ripDoveBox" hidden>Dove rimetto l'archivio<div class="imp-riga"><input id="ripDove" type="text" spellcheck="false"><button class="btn" id="ripDoveSfoglia">Sfoglia…</button></div></label>
+            <div class="imp-riga"><button class="btn pri" id="ripVai" hidden>Ripristina</button></div>
+          </div>
+        </details>
+      </div></div>
     </div>
   </section>
   <div class="modal" id="mCart" hidden>
@@ -2656,7 +2681,7 @@ $("bMenuDig").onclick = () => $("side").classList.toggle("open");
 ["navLib", "navTemi", "navRacc", "navAut", "navTel"].forEach(id => $(id) && $(id).addEventListener("click", e => { if (e.target.closest("button")) { mostraDig(false); mostraImp(false); mostraSet(false); VISTA.salva(""); } }, true));
 
 // ---------------- OpenHoop: primo avvio e impostazioni ----------------
-const SET = { info: null, sorgenti: [], cart: null, perArchivio: false, timer: null };
+const SET = { info: null, sorgenti: [], cart: null, scopo: "sorgente", timer: null };
 function mostraSet(si) {
   if (si) { $("vDig").hidden = true; $("vImp").hidden = true; $("bDig").classList.remove("on"); $("bImp").classList.remove("on"); }
   $("vSet").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vImp").hidden;
@@ -2673,6 +2698,7 @@ async function setCarica() {
   $("setVai").hidden = !primo; $("setSalva").hidden = primo; $("setRifai").hidden = primo; $("setCestino").hidden = primo;
   $("setSistema").hidden = primo; if (!primo) sisCarica();
   $("setTel").hidden = primo; if (!primo) telCarica();
+  copiaCarica(primo);                                // al primo avvio solo «Ripristina da una copia»
   aggCarica();
   $("setLingua").value = c.lingua || "it";
   SET.sorgenti = [...(c.sorgenti || [])];
@@ -2786,12 +2812,110 @@ $("cartLista").onclick = e => { const b = e.target.closest("button[data-p]"); if
 $("cartAnnulla").onclick = () => $("mCart").hidden = true;
 $("cartScegli").onclick = () => {
   if (!SET.cart) return;
-  if (SET.perArchivio) $("setArchivio").value = SET.cart.replace(/\\?$/, "\\") + t("OpenHoop - ricami ordinati");
+  const s = SET.scopo;
+  if (s === "archivio") $("setArchivio").value = SET.cart.replace(/\\?$/, "\\") + t("OpenHoop - ricami ordinati");
+  else if (s === "copia") { $("copiaCartella").value = SET.cart; copiaSalva(); }
+  else if (s === "rip") { $("ripCartella").value = SET.cart; ripLeggi(); }
+  else if (s === "ripDove") $("ripDove").value = SET.cart;
   else if (!SET.sorgenti.includes(SET.cart)) SET.sorgenti.push(SET.cart);
-  $("mCart").hidden = true; setSorgenti();
+  $("mCart").hidden = true; if (s === "sorgente" || s === "archivio") setSorgenti();
 };
-$("setAggSorg").onclick = () => { SET.perArchivio = false; $("mCart").hidden = false; cartApri(SET.sorgenti.at(-1) || ""); };
-$("setSfoglia").onclick = () => { SET.perArchivio = true; $("mCart").hidden = false; cartApri(""); };
+// scopo: per cosa si sceglie la cartella; da: dove si apre il navigatore
+function cartPer(scopo, da) { SET.scopo = scopo; $("mCart").hidden = false; cartApri(da || "").catch(() => cartApri("")); }
+$("setAggSorg").onclick = () => cartPer("sorgente", SET.sorgenti.at(-1));
+$("setSfoglia").onclick = () => cartPer("archivio");
+$("copiaSfoglia").onclick = () => cartPer("copia", $("copiaCartella").value.trim());
+$("ripSfoglia").onclick = () => cartPer("rip", $("ripCartella").value.trim());
+$("ripDoveSfoglia").onclick = () => cartPer("ripDove", $("ripDove").value.trim().replace(/[\\/][^\\/]*$/, ""));
+
+// ---------------- Impostazioni → Copia di sicurezza (e ripristino) ----------------
+const COP = { t: null, info: null, rip: null };
+const gb = b => (b / 2 ** 30 >= 1 ? (b / 2 ** 30).toLocaleString(LOC, { maximumFractionDigits: 1 }) + " GB"
+  : (b ? Math.max(1, Math.round(b / 2 ** 20)) : 0).toLocaleString(LOC) + " MB");
+const quando = s => new Date(s * 1000).toLocaleString(LOC, { dateStyle: "medium", timeStyle: "short" });
+async function copiaCarica(primo) {
+  $("copiaFai").hidden = !!primo;
+  if (primo) $("copiaRip").open = true;
+  try { copiaMostra(await api("/api/copia")); } catch (e) { }
+}
+function copiaMostra(r) {
+  COP.info = r;
+  const s = r.stato || {}, e = r.esito || {}, att = !!s.attivo;
+  if (document.activeElement !== $("copiaCartella")) $("copiaCartella").value = r.cartella || "";
+  $("copiaCosa").value = r.cosa || "tutto"; $("copiaOgni").value = String(r.ogni ?? 0);
+  $("copiaOra").disabled = att || !r.cartella || !r.pronto;
+  $("copiaFerma").hidden = !att; $("ripVai").disabled = att;
+  $("copiaLav").hidden = !att;
+  if (att) {
+    const pc = s.byte_totale ? Math.round(100 * s.byte_fatti / s.byte_totale) : (s.totale ? Math.round(100 * s.fatti / s.totale) : 2);
+    $("copiaBarra").style.width = Math.max(2, pc) + "%";
+    $("copiaLavMsg").textContent = s.fase === "conto" ? t("Confronto l'archivio con la copia…")
+      : s.fase === "tolti" ? t("Metto da parte i file tolti dall'archivio…")
+      : `${t(s.tipo === "ripristino" ? "Ripristino:" : "Copio:")} ${s.fatti.toLocaleString(LOC)} / ${s.totale.toLocaleString(LOC)} ${t("file")} · ${gb(s.byte_fatti)} / ${gb(s.byte_totale)}`;
+  }
+  let h = "";
+  if (s.tipo === "ripristino" && s.errore) h += `<span style="color:var(--danger)">${t("Ripristino non riuscito:")} ${esc(t(s.errore))}</span><br>`;
+  if (e.ultima) {
+    if (e.ok) {
+      h += `<b>${t("Ultima copia:")} ${quando(e.ultima)}</b> — ${(e.file || 0).toLocaleString(LOC)} ${t("file")}, ${gb(e.byte_totali || 0)}` +
+        ` (${e.copiati ? t("copiati adesso:") + " " + e.copiati.toLocaleString(LOC) + ", " + gb(e.byte || 0) : t("niente di nuovo da copiare")})`;
+      if (e.tolti) h += ` · ${e.tolti.toLocaleString(LOC)} ${t("file tolti dall'archivio messi da parte per 30 giorni")}`;
+      if (e.errori) h += `<br><span style="color:var(--danger)">${e.errori.toLocaleString(LOC)} ${t("file non copiati:")} ${esc((e.esempi || []).map(x => x[0] + " (" + x[1] + ")").join("; "))}</span>`;
+    } else {
+      h += `<span style="color:var(--danger)">${t("Ultima copia non riuscita")} (${quando(e.ultima)}): ${esc(t(e.errore === "fermata" ? "fermata a metà" : e.errore || ""))}</span>`;
+      if (e.ultima_ok) h += `<br>${t("Ultima copia riuscita:")} ${quando(e.ultima_ok)}`;
+    }
+  } else if (r.cartella && r.pronto) h += t("Nessuna copia ancora fatta.");
+  if (r.stesso_disco) h += `<br><span style="color:var(--danger)">${t("Attenzione: la copia è sullo stesso disco dell'archivio. Se il disco si rompe perdi anche la copia: meglio un disco esterno o il NAS.")}</span>`;
+  if (r.cartella) h += `<br><span class="hint">${t("La copia è in:")} ${esc(r.cartella.replace(/[\\/]?$/, "\\") + r.nome)}</span>`;
+  $("copiaMsg").innerHTML = h;
+  clearTimeout(COP.t);
+  if (att) COP.t = setTimeout(() => copiaCarica(SET.info && SET.info.primo_avvio), 1500);
+  else if (s.tipo === "ripristino" && s.fase === "fine") guardaOra();    // OpenHoop si riavvia sull'archivio ripristinato
+}
+async function copiaSalva() {
+  try {
+    const r = await api("/api/copia", { azione: "salva", cartella: $("copiaCartella").value.trim(), cosa: $("copiaCosa").value, ogni: $("copiaOgni").value });
+    copiaMostra(r);
+    if (r.avviso) toast(t(r.avviso));
+  } catch (e) { $("copiaMsg").innerHTML = `<span style="color:var(--danger)">${esc(t(e.message))}</span>`; }
+}
+$("copiaCartella").onchange = copiaSalva;
+$("copiaCosa").onchange = copiaSalva;
+$("copiaOgni").onchange = copiaSalva;
+$("copiaOra").onclick = async () => { try { copiaMostra(await api("/api/copia", { azione: "avvia" })); } catch (e) { toast(t(e.message)); } };
+$("copiaFerma").onclick = async () => { try { copiaMostra(await api("/api/copia", { azione: "ferma" })); } catch (e) { toast(t(e.message)); } };
+async function ripLeggi() {
+  $("ripVai").hidden = true; $("ripDoveBox").hidden = true; COP.rip = null;
+  const p = $("ripCartella").value.trim(); if (!p) return;
+  try {
+    const m = COP.rip = await api("/api/copia", { azione: "leggi", cartella: p });
+    $("ripCartella").value = m.base;
+    $("ripInfo").innerHTML = `<b>${t("Copia del")} ${quando(m.quando)}</b> — ${(m.file || 0).toLocaleString(LOC)} ${t("file")}, ${gb(m.byte || 0)}` +
+      (m.disegni ? `, ${m.disegni.toLocaleString(LOC)} ${t("disegni")}` : "") +
+      ` · ${t(m.cosa === "dati" ? "solo i dati del catalogo" : "disegni e dati del catalogo")}` +
+      (m.archivio ? `<br>${t("Archivio d'origine:")} ${esc(m.archivio)}` : "");
+    $("ripDove").value = m.proposta || m.archivio || "";
+    $("ripDoveBox").hidden = false; $("ripVai").hidden = false;
+  } catch (e) { $("ripInfo").innerHTML = `<span style="color:var(--danger)">${esc(t(e.message))}</span>`; }
+}
+$("ripLeggi").onclick = ripLeggi;
+$("ripVai").onclick = async () => {
+  if (!COP.rip) return;
+  const dove = $("ripDove").value.trim();
+  if (!await chiedi({ titolo: t("Ripristinare la copia?"), testo: t("Rimetto in «{}» i file della copia. I file che sostituisco vanno prima in _catalogo\\prima_del_ripristino: niente si perde. Alla fine OpenHoop si riavvia.").replace("{}", dove), ok: t("Ripristina") })) return;
+  try { copiaMostra(await api("/api/copia", { azione: "ripristina", cartella: COP.rip.base, dove })); }
+  catch (e) { $("ripInfo").innerHTML = `<span style="color:var(--danger)">${esc(t(e.message))}</span>`; }
+};
+// copia automatica che non riesce da giorni (NAS spento, disco staccato): un avviso all'apertura
+setTimeout(async () => {
+  if (REMOTO) return;
+  try {
+    const r = await api("/api/copia");
+    if (r.scaduta) toast(r.giorni == null ? t("Copia di sicurezza: non è ancora riuscita. Guarda in Impostazioni.")
+      : t("Copia di sicurezza: l'ultima riuscita è di {} giorni fa. Guarda in Impostazioni.").replace("{}", Math.floor(r.giorni)));
+  } catch (e) { }
+}, 660000);
 
 // ---------------- importa disegni: file trascinati, cartella, link -> in attesa -> «Metti in libreria» ----------------
 const IMP = { attesa: [], temi: [], sel: new Set(), modifiche: {}, timer: null, download: "", filtro: "", fonte: "", cerca: "",

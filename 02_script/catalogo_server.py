@@ -2988,6 +2988,8 @@ def avvia_lavoro(tipo, extra=None):
     log = os.path.join(arc, "_catalogo", f"{tipo}.log")
     if tipo == "sistema" and (_IMP_STATO["attivo"] or _CONF["attivo"]):
         raise ValueError("aspetta che finisca l'importazione in corso")
+    if tipo in ("riordino", "sistema") and COPIA.get("attivo"):
+        raise ValueError("aspetta che finisca la copia di sicurezza")
     script = {"riordino": "riordina.py", "clip": "indicizza_clip.py", "sistema": "sistema_libreria.py"}[tipo]
     args = [sys.executable, "-u", os.path.join(QUI, script)] + (["config"] if tipo == "riordino" else [OUT]) + (extra or [])
     fh = open(log, "w", encoding="utf-8")
@@ -3039,6 +3041,8 @@ def _occupato():
         return "c'è un'importazione o un «Metti in libreria» in corso"
     if _LAVORO.get("tipo") and not _LAVORO.get("finito") and not _LAVORO.get("errore"):
         return "c'è un lavoro in corso (riordino, analisi o sistemazione)"
+    if COPIA.get("attivo"):
+        return "c'è una copia di sicurezza in corso"
     return None
 
 
@@ -3115,6 +3119,175 @@ def agg_azione(body):
             AGG["attivo"] = False
     threading.Thread(target=lavora, daemon=True).start()
     return agg_info()
+
+
+# ---------------- copia di sicurezza (copia.py): Impostazioni §9, da sola ogni giorno o settimana ----------------
+COPIA = {"attivo": False, "tipo": "", "fase": "", "fatti": 0, "totale": 0, "byte_fatti": 0, "byte_totale": 0, "msg": "",
+         "auto": False}
+COPIA_F = os.path.join(os.path.dirname(CONFIG.FILE), "copia_stato.json")     # esito dell'ultima copia
+_COPIA_FERMA = threading.Event()
+
+
+def _copia_esito():
+    try:
+        return json.load(open(COPIA_F, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _copia_esito_salva(e):
+    try:
+        os.makedirs(os.path.dirname(COPIA_F), exist_ok=True)
+        with open(COPIA_F + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(e, fh, ensure_ascii=False)
+        os.replace(COPIA_F + ".tmp", COPIA_F)
+    except OSError:
+        pass
+
+
+def copia_info():
+    import copia as CP
+    e = _copia_esito()
+    cart, ogni = CFG.get("copia_cartella") or "", int(CFG.get("copia_ogni") or 0)
+    giorni = (time.time() - e["ultima_ok"]) / 86400 if e.get("ultima_ok") else None
+    # avviso nella pagina: copia automatica che non riesce da un po' (NAS spento, disco staccato…)
+    scaduta = bool(cart and ogni and CFG.get("pronto") and (giorni is None or giorni > max(3, 2 * ogni))
+                   and time.time() - AVVIO > 600)
+    return {"cartella": cart, "cosa": CFG.get("copia_cosa") or "tutto", "ogni": ogni, "stato": dict(COPIA),
+            "esito": e, "giorni": giorni, "scaduta": scaduta, "pronto": bool(CFG.get("pronto")) and not PRIMO_AVVIO,
+            "archivio": OUT, "stesso_disco": bool(cart and OUT and CP.stesso_disco(cart, OUT)), "nome": CP.NOME}
+
+
+def copia_avvia(auto=False):
+    import copia as CP
+    if COPIA["attivo"]:
+        raise ValueError("c'è già una copia in corso")
+    if PRIMO_AVVIO or not CFG.get("pronto"):
+        raise ValueError("prima serve l'archivio ordinato")
+    perche = _occupato()
+    if perche:
+        raise ValueError(perche + ": aspetta che finisca e riprova")
+    dest, cosa = CFG.get("copia_cartella") or "", CFG.get("copia_cosa") or "tutto"
+    if not dest:
+        raise ValueError("scegli dove tenere la copia")
+    _COPIA_FERMA.clear()
+    COPIA.update(attivo=True, tipo="copia", auto=auto, fase="conto", fatti=0, totale=0, byte_fatti=0, byte_totale=0, msg="")
+
+    def lavora():
+        prima = _copia_esito()
+        e = {"ultima": time.time(), "cartella": dest, "cosa": cosa, "auto": auto, "ultima_ok": prima.get("ultima_ok")}
+        try:
+            import aggiorna as AG
+            r = CP.fai_copia(OUT, dest, cosa, COPIA, _COPIA_FERMA,
+                             info={"versione": AG.versione(), "disegni": len(DATI) - len(TOLTI)})
+            CP.scrivi_config(dest, CONFIG.leggi())
+            e.update(r, ok=True, errore="", ultima_ok=time.time())
+        except CP.Fermata:
+            e.update(ok=False, errore="fermata")
+        except Exception as x:
+            e.update(ok=False, errore=str(x))
+        print("copia di sicurezza:", "ok" if e.get("ok") else e.get("errore"), flush=True)
+        _copia_esito_salva(e)
+        COPIA.update(attivo=False, fase="")
+    threading.Thread(target=lavora, daemon=True).start()
+    return copia_info()
+
+
+def copia_ripristina(body):
+    """Rimette una copia nell'archivio scelto, poi OpenHoop riparte su quell'archivio."""
+    import copia as CP
+    if COPIA["attivo"]:
+        raise ValueError("c'è già una copia in corso")
+    perche = _occupato()
+    if perche:
+        raise ValueError(perche + ": aspetta che finisca e riprova")
+    meta = CP.leggi_copia(str(body.get("cartella") or "").strip())
+    dove = os.path.abspath(str(body.get("dove") or "").strip() or meta.get("archivio") or "")
+    if not str(body.get("dove") or meta.get("archivio") or "").strip() or not os.path.isdir(os.path.dirname(dove)):
+        raise ValueError("scegli dove rimettere l'archivio")
+    if any(os.path.normcase(dove) == os.path.normcase(s) for s in CFG.get("sorgenti", [])):
+        raise ValueError("l'archivio deve essere una cartella diversa da quelle dei ricami")
+    _COPIA_FERMA.clear()
+    COPIA.update(attivo=True, tipo="ripristino", auto=False, fase="conto", fatti=0, totale=0, byte_fatti=0, byte_totale=0,
+                 msg="", errore="", risultato=None)
+
+    def lavora():
+        try:
+            r = CP.ripristina(meta["base"], dove, COPIA, _COPIA_FERMA)
+            c = CONFIG.leggi()
+            if PRIMO_AVVIO or not c.get("pronto"):          # computer nuovo: tornano anche le impostazioni
+                for k, v in (meta.get("config") or {}).items():
+                    if k in ("lingua", "marca", "formato", "telai", "taglia_salti", "unita", "fili", "aggiornamenti",
+                             "copia_cosa", "copia_ogni"):
+                        c[k] = v
+                c["sorgenti"] = [s for s in (meta.get("config") or {}).get("sorgenti", []) if os.path.isdir(s)]
+            c.update(archivio=dove, pronto=True)
+            CONFIG.salva(c)
+            CFG.clear()
+            CFG.update(c)
+            COPIA.update(risultato=r, fase="fine")
+            print("ripristino:", r, flush=True)
+            riavvia()                                       # riparte leggendo il catalogo ripristinato
+        except CP.Fermata:
+            COPIA.update(errore="fermato: i file già rimessi restano, quelli sostituiti sono in _catalogo\\prima_del_ripristino")
+        except Exception as x:
+            COPIA.update(errore=str(x))
+        finally:
+            COPIA.update(attivo=False)
+    threading.Thread(target=lavora, daemon=True).start()
+    return copia_info()
+
+
+def copia_azione(body):
+    import copia as CP
+    az = body.get("azione")
+    if az == "salva":
+        cart, avviso = str(body.get("cartella") or "").strip(), ""
+        if cart:
+            cart = os.path.abspath(cart)
+            avviso = CP.controlla_destinazione(OUT if CFG.get("pronto") else "", cart)
+        c = CONFIG.leggi()
+        c["copia_cartella"] = cart
+        if body.get("cosa") in ("tutto", "dati"):
+            c["copia_cosa"] = body["cosa"]
+        if str(body.get("ogni")) in ("0", "1", "7"):
+            c["copia_ogni"] = int(body["ogni"])
+        CONFIG.salva(c)
+        for k in ("copia_cartella", "copia_cosa", "copia_ogni"):
+            CFG[k] = c.get(k)
+        return dict(copia_info(), avviso=avviso)
+    if az == "avvia":
+        return copia_avvia()
+    if az == "ferma":
+        _COPIA_FERMA.set()
+        return copia_info()
+    if az == "leggi":                                   # ripristino: cosa c'è nella copia scelta
+        meta = CP.leggi_copia(str(body.get("cartella") or "").strip())
+        proposta = OUT if (OUT and not PRIMO_AVVIO) else meta.get("archivio", "")
+        return {k: meta.get(k) for k in ("quando", "cosa", "file", "byte", "archivio", "versione", "disegni", "base")} | \
+            {"proposta": proposta}
+    if az == "ripristina":
+        return copia_ripristina(body)
+    raise ValueError("azione non valida")
+
+
+def _copia_automatica():
+    """Ogni giorno (o settimana) la copia parte da sola, se OpenHoop è aperto, non sta lavorando e la cartella
+    si raggiunge (NAS acceso, disco attaccato). Se non si raggiunge riprova più tardi, senza disturbare."""
+    time.sleep(int(os.environ.get("OPENHOOP_COPIA_ATTESA") or 300))     # dopo l'avvio, senza rallentarlo
+    while True:
+        try:
+            ogni, dest = int(CFG.get("copia_ogni") or 0), CFG.get("copia_cartella") or ""
+            e = _copia_esito()
+            dovuta = (ogni and dest and CFG.get("pronto") and not PRIMO_AVVIO
+                      and time.time() - (e.get("ultima_ok") or 0) > ogni * 86400 - 3600)
+            if dovuta and not e.get("ok") and time.time() - (e.get("ultima") or 0) < 3 * 3600:
+                dovuta = False                          # tentativo fallito: si riprova dopo 3 ore, non ogni 15 minuti
+            if dovuta and not COPIA["attivo"] and not _occupato() and os.path.isdir(dest):
+                copia_avvia(auto=True)
+        except Exception as x:
+            print("copia automatica:", x, flush=True)
+        time.sleep(900)
 
 
 def riavvia():
@@ -3499,6 +3672,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, digit_elenco())
             if u.path == "/api/aggiornamento":
                 return self._send(200, agg_info())
+            if u.path == "/api/copia":
+                return self._send(200, copia_info())
             if u.path == "/api/setup":                              # OpenHoop: primo avvio e impostazioni
                 return self._send(200, setup_info())
             if u.path == "/api/cartelle":
@@ -3600,6 +3775,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, setup_salva(body))
             if self.path == "/api/aggiornamento":
                 return self._send(200, agg_azione(body))
+            if self.path == "/api/copia":                           # copia di sicurezza e ripristino
+                return self._send(200, copia_azione(body))
             if self.path == "/api/setup/avvia":                     # «riordino» o «clip»
                 return self._send(200, avvia_lavoro(body.get("tipo", "")))
             if self.path == "/api/importa/file":                    # file trascinato o scelto (base64)
@@ -3771,4 +3948,5 @@ if __name__ == "__main__":
     if "--no-browser" not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     threading.Thread(target=_aggiorna_dest, daemon=True).start()     # dischi pronti prima che servano
+    threading.Thread(target=_copia_automatica, daemon=True).start()  # copia di sicurezza (Impostazioni §9)
     srv.serve_forever()
