@@ -24,7 +24,8 @@ COOKIE = "openhoop_tel"
 APK = "https://github.com/lelus78/OpenHoop/releases/latest/download/OpenHoop-Android.apk"   # app Android (cartella android/)
 VIETATI_GET = {"/api/apri", "/api/cestino", "/api/cartelle", "/api/telefono/qr.svg", "/api/copia"}
 VIETATI_POST = {"/api/esci", "/api/setup", "/api/aggiornamento", "/api/setup/avvia", "/api/sistema",
-                "/api/importa/cartella", "/api/telefono", "/api/copia"}
+                "/api/importa/cartella", "/api/telefono", "/api/copia",
+                "/api/importa/osserva"}
 _NO_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 

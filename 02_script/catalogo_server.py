@@ -325,6 +325,7 @@ except (OSError, ValueError):
 SET = {k: set(STATO.get(k, [])) for k in ("pref", "ric")}             # percorsi
 RACCOLTE = {k: list(v) for k, v in STATO.get("raccolte", {}).items()}  # nome -> [percorsi]
 SFONDI = dict(STATO.get("sfondi", {}))           # percorso -> "#rrggbb": stoffa scelta per il disegno (anteprime)
+PROVENIENZE = dict(STATO.get("provenienze", {}))  # percorso -> {pagina, titolo, descrizione, sito}: scaricato da lì
 DIARIO = STATO.get("diario", [])                                      # [{id, percorso, data, su, note, foto}]
 _stato_lock = threading.Lock()
 
@@ -382,7 +383,8 @@ def mancano(i):
 def salva_stato():
     with _stato_lock:
         dati = {k: sorted(v) for k, v in SET.items()}
-        dati.update(kit=KIT, posseduti=sorted(POSS), raccolte=RACCOLTE, diario=DIARIO, telai=TELAI, sfondi=SFONDI)
+        dati.update(kit=KIT, posseduti=sorted(POSS), raccolte=RACCOLTE, diario=DIARIO, telai=TELAI, sfondi=SFONDI,
+                    provenienze=PROVENIENZE)
         tmp = F_STATO + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(dati, fh, ensure_ascii=False)
@@ -2537,7 +2539,8 @@ def _imp_lavoratore():
                         if os.path.isfile(c):
                             files.append((os.path.splitext(val[1])[0] + ".rgb", open(c, "rb").read()))
                             break
-                if not val[0].lower().endswith(".zip") and                         os.path.dirname(os.path.abspath(val[0])) != os.path.abspath(IMP_CODA_DIR):
+                if not val[0].lower().endswith(".zip") and                         os.path.dirname(os.path.abspath(val[0])) not in (os.path.abspath(IMP_CODA_DIR), os.path.abspath(cartella_download())):
+                    # (la cartella Download è un miscuglio: le sue immagini e i suoi PDF non sono del disegno)
                     # disegno preso da una cartella: allegati della sua cartella (o di quella sopra), con lo stesso
                     # percorso relativo del disegno così assegna_allegati li abbina
                     pref = "/".join(x for x in val[1].replace("\\", "/").split("/")[:-1] if x)
@@ -2575,7 +2578,7 @@ def _imp_lavoratore():
                 pass
 
 
-ALLEGATI = {".pdf", ".txt", ".rtf", ".doc", ".docx", ".odt", ".htm", ".html", ".jpg", ".jpeg", ".png", ".gif", ".bmp"}
+ALLEGATI = {".pdf", ".txt", ".rtf", ".doc", ".docx", ".odt", ".htm", ".html", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 
 
 def allegati_di(i):
@@ -2621,7 +2624,8 @@ def imp_barra():
     a, c = _IMP_STATO, _CONF
     return {"analisi": {"attivo": a["attivo"], "fatti": a.get("dis_fatti", 0), "totale": a.get("dis_tot", 0)},
             "libreria": {"attivo": c["attivo"], "fatti": c["fatti"], "totale": c["totale"], "messi": c["messi"]},
-            "attesa": sum(1 for x in os.listdir(IMP_DIR) if not x.startswith("_")) if os.path.isdir(IMP_DIR) else 0}
+            "attesa": sum(1 for x in os.listdir(IMP_DIR) if not x.startswith("_")) if os.path.isdir(IMP_DIR) else 0,
+            "scaricati": dict(_OSS)}
 
 
 _IMP_CACHE = {}                                            # id -> (data di info.json, dati): niente 3.000 letture a ogni giro
@@ -2761,6 +2765,37 @@ def imp_conferma_avvia(body):
     return dict(_CONF)
 
 
+def _varianti_nuove(fatti):
+    """Le misure dello stesso disegno appena messe in libreria diventano UNA scheda (come fa «Sistema la libreria»
+    con varianti.py, che però gira solo lì): stessa cartella e stesso nome a parte la misura finale.
+    «nome_130»/«nome-130mm» conta come misura solo se il lato lungo è davvero ~130 mm (non «rosa_2»)."""
+    import varianti as VV
+    per = {}
+    for x in fatti:
+        i = x["i"]
+        rel = DATI[i][0]
+        nome = os.path.splitext(os.path.basename(rel))[0].lower().strip()
+        base, tipo = VV.base_variante(nome)
+        m = re.match(r"^(.*?)[\s_\-]*(\d{2,3})\s*(?:mm)?$", nome)
+        if not tipo and m and m.group(1) and abs(max(DATI[i][2], DATI[i][3]) - int(m.group(2))) <= 6:
+            base, tipo = m.group(1).rstrip(" _-."), "taglia"
+        per.setdefault((os.path.dirname(rel).lower(), base), []).append((i, tipo))
+    gruppi = [[i for i, _ in g] for g in per.values() if len(g) > 1 and any(t for _, t in g)]
+    if not gruppi:
+        return
+    gid = max(list(VAR.values()) + [-1]) + 1
+    for g in gruppi:
+        for i in g:
+            VAR[i] = gid
+        GRUPPO[gid] = sorted(g, key=lambda i: -DATI[i][2] * DATI[i][3])
+        gid += 1
+    try:
+        with open(os.path.join(CAT, "varianti.json"), "w") as fh:
+            json.dump({str(k): v for k, v in VAR.items()}, fh)
+    except OSError as e:
+        print("varianti non salvate:", e, flush=True)
+
+
 def _imp_conferma_lavora(voci):
     try:
         imp_conferma({"voci": voci})
@@ -2878,6 +2913,7 @@ def imp_conferma(body):
             salva_blocco()
     salva_blocco()
     _imp_pulisci_allegati()
+    _varianti_nuove(fatti)
     return {"fatti": fatti}
 
 
@@ -3109,6 +3145,158 @@ def imp_cartella(body):
     grande = len(files) > GRANDE or peso > 300_000_000
     voci = [("percorso", (f, os.path.relpath(f, cart), grande), os.path.relpath(f, cart)) for f in files]
     return dict(imp_accoda(voci), trovati=len(files))
+
+
+# ---------------- Download automatico: quello che scarichi finisce da solo in libreria ----------------
+# Siti come forum.embroideres.com bloccano i programmi (Cloudflare): si scarica nel proprio browser, dove si è già
+# entrati, e OpenHoop prende il file dalla cartella Download e lo mette in libreria senza altri passaggi (niente
+# «in attesa» da confermare). Acceso di serie. I doppioni li ferma l'importazione (impronta sha1).
+# I file arrivati mentre OpenHoop era chiuso si prendono all'avvio: conta l'ora dell'ultimo controllo
+# (download_visto.txt); la prima volta tutto quello che c'è già resta com'è.
+_OSS = {"n": 0, "ultimo": "", "esito": "", "i": None, "messi": 0, "errore": "", "fuori": None}
+F_OSS = os.path.join(CAT, "download_visto.txt")
+
+
+def cartella_download():
+    return os.environ.get("OPENHOOP_DOWNLOAD") or os.path.join(os.path.expanduser("~"), "Downloads")   # variabile: solo per le prove
+
+
+def osserva_acceso():
+    return CFG.get("osserva_download", True) is not False
+
+
+def _scaricato_in_libreria(f):
+    """Un file appena scaricato: analisi (come «Importa») e subito in libreria. -> esito per l'avviso."""
+    nome = os.path.basename(f)
+    fonte = "Download: " + nome
+    imp_accoda([("percorso", (f, nome, False), fonte)])
+    t0 = time.time()
+    while time.time() - t0 < 900:                   # un archivio grande può metterci un po'
+        time.sleep(1)
+        with _IMP_LOCK:
+            occupato = any(v[2] == fonte for v in _IMP_CODA) or (_IMP_CORRENTE[0] or (0, 0, ""))[2] == fonte
+        if not occupato:
+            break
+    miei = [b for b in _imp_carica() if b.get("fonte") == fonte]
+    voci = [{"id": b["id"]} for b in miei if not b.get("doppione") and not b.get("doppio_di")]
+    # stesso disegno in altri formati (si tiene quello della macchina) o già in libreria: via, niente da sistemare a mano
+    altri = [b["id"] for b in miei if b.get("doppione") or b.get("doppio_di")]
+    if not voci:                                    # già in libreria (o archivio senza disegni)
+        if altri:
+            imp_scarta({"ids": altri, "ricorda": False})
+        return {"esito": "gia", "i": None, "messi": 0, "fuori": None}
+    while _CONF["attivo"]:                          # un'altra «Metti in libreria» in corso: si aspetta
+        time.sleep(1)
+    with _IMP_LOCK:
+        _CONF.update(attivo=True, fatti=0, totale=len(voci), errori=[], messi=0)
+    try:
+        r = imp_conferma({"voci": voci})
+    finally:
+        _CONF["attivo"] = False
+    if altri:
+        imp_scarta({"ids": altri, "ricorda": False})
+    fatti = r.get("fatti") or []
+    if fatti:                                       # pagina e foto in sottofondo (può volerci un minuto): l'avviso non aspetta
+        threading.Thread(target=_provenienza, args=(f, [x["percorso"] for x in fatti]), daemon=True).start()
+    i0 = fatti[0]["i"] if fatti else None
+    # troppo grande per tutti i telai: la libreria (filtro «entra in un mio telaio») non lo mostra, l'avviso lo dice
+    fuori = None
+    if i0 is not None and telaio_min(DATI[i0][2], DATI[i0][3]) < 0:
+        fuori = f"{DATI[i0][2]:.0f} × {DATI[i0][3]:.0f} mm"
+    return {"esito": "messi" if fatti else "errore", "i": i0, "messi": len(fatti), "fuori": fuori}
+
+
+def _provenienza(f, percorsi):
+    """Pagina del sito da cui è stato scaricato (titolo, descrizione) e le sue foto accanto ai disegni."""
+    import fonti_web as FW
+
+    def simile(raw):                                # quanto un'immagine della pagina somiglia al disegno
+        from PIL import Image
+        im = Image.open(io.BytesIO(raw))
+        return float(emb_immagine(im) @ impronta[0])
+    impronta = []
+    try:
+        import importa as IM
+        import pyembroidery as pe
+        impronta.append(emb_immagine(IM.miniatura_semplice(pe.read(os.path.join(OUT, percorsi[0])))))
+    except Exception:
+        simile = None                               # niente modello delle immagini: solo nome, misura e data
+    try:
+        info = FW.da_dove(f, CAT, simile)
+        if not info:
+            return
+        p = {k: info.get(k, "") for k in ("pagina", "titolo", "descrizione", "sito")}
+        foto = FW.scarica_foto(info)
+        for rel in percorsi:
+            cart = os.path.dirname(os.path.join(OUT, rel))
+            for nome, raw, *_ in foto:
+                if not os.path.exists(os.path.join(cart, nome)):
+                    with open(os.path.join(cart, nome), "wb") as fh:
+                        fh.write(raw)
+            PROVENIENZE[rel] = dict(p, foto=[{"file": n, "titolo": t, "descrizione": d, "tipo": k} for n, _r, t, d, k in foto])
+        salva_stato()
+    except Exception as e:                          # sito irraggiungibile: il disegno è comunque in libreria
+        print("provenienza non trovata:", e, flush=True)
+
+
+def _osserva_download():
+    visti, attesa, pronto, ultimo_salvato = {}, {}, False, 0
+    while True:
+        time.sleep(3)
+        cart = cartella_download()
+        if not (osserva_acceso() and CFG.get("pronto") and not PRIMO_AVVIO and os.path.isdir(cart)):
+            pronto = False
+            continue
+        try:
+            ora, arrivo = {}, {}
+            for e in os.scandir(cart):
+                if e.is_file() and os.path.splitext(e.name)[1].lower() in ESTENSIONI_RICAMO:
+                    st = e.stat()
+                    ora[e.path] = (st.st_size, st.st_mtime)
+                    # quando è arrivato: alcuni browser lasciano al file la data del sito, la creazione è quella vera
+                    arrivo[e.path] = max(st.st_mtime, getattr(st, "st_birthtime", st.st_ctime))
+        except OSError:
+            continue
+        if not pronto:                              # avvio (o riacceso): visti = quelli più vecchi dell'ultimo controllo
+            try:
+                dal = float(open(F_OSS, encoding="utf-8").read().strip())
+            except (OSError, ValueError):
+                dal = time.time()                   # prima volta: i download vecchi non si toccano
+            visti = {f: v for f, v in ora.items() if arrivo[f] <= dal}
+            attesa, pronto = {}, True
+        for f, (dim, mt) in sorted(ora.items(), key=lambda x: x[1][1]):
+            if visti.get(f) == (dim, mt):
+                continue
+            # il browser scrive il file a pezzi: si prende quando misura e data restano ferme per un giro
+            if attesa.get(f) == (dim, mt) and dim > 0 and time.time() - mt > 2:
+                try:
+                    r = _scaricato_in_libreria(f)
+                    visti[f] = (dim, mt)
+                    attesa.pop(f, None)
+                    _OSS.update(r, n=_OSS["n"] + 1, ultimo=os.path.splitext(os.path.basename(f))[0], errore="")
+                except Exception as e:              # es. libreria in sistemazione: si riprova al giro dopo
+                    _OSS["errore"] = str(e)[:200]
+            else:
+                attesa[f] = (dim, mt)
+        for f in list(visti):
+            if f not in ora:
+                visti.pop(f)
+        if time.time() - ultimo_salvato > 30 and not attesa:
+            try:
+                with open(F_OSS, "w", encoding="utf-8") as fh:
+                    fh.write(str(time.time()))
+                ultimo_salvato = time.time()
+            except OSError:
+                pass
+
+
+def osserva_download(body):
+    acceso = bool(body.get("acceso"))
+    c = CONFIG.leggi()
+    c["osserva_download"] = acceso
+    CONFIG.salva(c)
+    CFG["osserva_download"] = acceso
+    return {"acceso": acceso, "cartella": cartella_download()}
 
 
 # ---------------- OpenHoop: primo avvio, impostazioni, riordino e indicizzazione in sottofondo ----------------
@@ -3830,7 +4018,7 @@ class H(BaseHTTPRequestHandler):
                                    for j in GRUPPO.get(VAR.get(i), [])],
                          fili=info_fili(i), kit=KIT,
                          raccolte=[n for n, l in RACCOLTE.items() if DATI[i][0] in l],
-                         creato=creato_con(DATI[i][0]), sfondo=SFONDI.get(DATI[i][0]),
+                         creato=creato_con(DATI[i][0]), sfondo=SFONDI.get(DATI[i][0]), provenienza=PROVENIENZE.get(DATI[i][0]),
                          diario=[e for e in DIARIO if e["percorso"] == DATI[i][0]])
                 return self._send(200, v)
             if u.path == "/api/fili":                              # tabella della marca + quelli che ho
@@ -3922,7 +4110,8 @@ class H(BaseHTTPRequestHandler):
                 if self.remoto or p.get("leggi"):                   # dal telefono: il file arriva nel browser
                     import mimetypes
                     with open(f, "rb") as fh:
-                        return self._send(200, fh.read(), mimetypes.guess_type(f)[0] or "application/octet-stream",
+                        tipo = {".webp": "image/webp"}.get(os.path.splitext(f)[1].lower()) or mimetypes.guess_type(f)[0]
+                        return self._send(200, fh.read(), tipo or "application/octet-stream",   # webp: Windows non lo conosce
                                           extra={"Content-Disposition": TEL.nome_scaricato(os.path.basename(f)).replace("attachment", "inline", 1)})
                 os.startfile(f)
                 return self._send(200, {"ok": True})
@@ -3941,7 +4130,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"attesa": imp_elenco(), "stato": imp_stato(), "temi": temi,
                                         # senza quelli eliminati (cestino) o col file sparito: la lista non li mostra
                                         "recenti": sum(1 for i in range(N_DATIJS, len(DATI)) if i not in TOLTI),
-                                        "download": os.path.join(os.path.expanduser("~"), "Downloads")})
+                                        "download": cartella_download(), "osserva": osserva_acceso()})
             m = re.fullmatch(r"/api/importa/([0-9a-f]+)/anteprima\.webp", u.path)
             if m:
                 return self._send(200, open(os.path.join(_imp_dir(m.group(1)), "anteprima.webp"), "rb").read(),
@@ -4046,6 +4235,8 @@ class H(BaseHTTPRequestHandler):
                 raw = base64.b64decode(str(body.get("dati", "")).split(",", 1)[-1])
                 nome = os.path.basename(str(body.get("nome") or "file"))
                 return self._send(200, imp_accoda([imp_file_su_disco(nome, raw)]))
+            if self.path == "/api/importa/osserva":                 # download automatico acceso/spento
+                return self._send(200, osserva_download(body))
             if self.path == "/api/importa/cartella":
                 return self._send(200, imp_cartella(body))
             if self.path == "/api/importa/link":
@@ -4214,4 +4405,5 @@ if __name__ == "__main__":
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     threading.Thread(target=_aggiorna_dest, daemon=True).start()     # dischi pronti prima che servano
     threading.Thread(target=_copia_automatica, daemon=True).start()  # copia di sicurezza (Impostazioni §9)
+    threading.Thread(target=_osserva_download, daemon=True).start()  # file da ricamo appena scaricati
     srv.serve_forever()

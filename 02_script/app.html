@@ -151,6 +151,15 @@ main { min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .selbar b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- finestre ---------- */
+/* foto dal sito (ricami fatti, scheda del disegno): finestra sopra la scheda, frecce e Esc */
+#fotoPop { z-index: 45; background: #0b0f0de6; flex-direction: column; gap: 12px; }
+#fotoPop img { max-width: min(1100px, 92vw); max-height: 78vh; object-fit: contain; border-radius: 10px; box-shadow: 0 20px 60px #0008; background: #fff; }
+#fotoPop .cap { color: #f4efe6; max-width: min(900px, 92vw); text-align: center; font-size: .9rem; line-height: 1.45; }
+#fotoPop .cap b { display: block; font-size: 1rem; }
+#fotoPop .cap span { opacity: .75; }
+#fotoPop .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: 0; background: #ffffffd9; cursor: pointer; display: grid; place-items: center; }
+#fotoPop .nav.sx { left: 18px; } #fotoPop .nav.dx { right: 18px; }
+#fotoPop .chiudi { position: absolute; top: 16px; right: 18px; }
 .modal { position: fixed; inset: 0; z-index: 20; background: #0b0f0d99; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .dlg { background: var(--surface); border-radius: 16px; width: 100%; max-width: 560px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px #0005; overflow: hidden; }
 .dlg header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
@@ -180,6 +189,17 @@ main { min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .sfondo input { width: 30px; height: 30px; padding: 2px; border: 0; background: none; cursor: pointer; }
 .sfondo .btn { width: 30px; height: 30px; padding: 0; }
 .pv .qual { position: absolute; bottom: 14px; right: 16px; font-size: .72rem; color: var(--muted); background: var(--surface); padding: 2px 8px; border-radius: 8px; }
+/* simulazione nella scheda: tela sopra, comandi sotto; lo sfondo va in alto a destra al posto dello zoom */
+.det .pv.sim { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 62px; }
+.det .pv.sim .canvas { flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; }
+.det .pv.sim .canvas.trascina { cursor: grabbing; }
+.det .pv.sim .simbox canvas { border-radius: 10px; box-shadow: var(--shadow); }
+.det .pv.sim .sfondo { top: 16px; bottom: auto; left: auto; right: 16px; }
+.det .pv.sim .qual, .det .pv.sim .zoombtn { display: none; }
+.det .pv .simctl { flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.det .pv .simctl #simAvvisi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.det .pv .simctl #simAvvisi .simavv, .det .pv .simctl #simAvvisi .simok { margin-top: 0; }
+.simerr { padding: 14px 16px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-weight: 600; line-height: 1.4; max-width: 420px; }
 .telaio { position: relative; border: 2.5px dashed var(--accent); border-radius: 18px; background: repeating-linear-gradient(45deg, #f7f6f1, #f7f6f1 7px, #efede5 7px, #efede5 14px); display: flex; align-items: center; justify-content: center; }
 .det .telaio { background: var(--sfondo-ricamo, repeating-linear-gradient(45deg, #f7f6f1, #f7f6f1 7px, #efede5 7px, #efede5 14px)); }
 .telaio img { position: absolute; }
@@ -398,6 +418,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .lavoro-bar .prog { flex: 0 0 220px; height: 8px; border-radius: 4px; background: #1d1a1426; overflow: hidden; }
 .lavoro-bar .prog i { display: block; height: 100%; background: #1d1a14; border-radius: 4px; transition: width .6s; }
 @keyframes giro { to { transform: rotate(360deg); } }
+.toast-nota { margin-top: 6px; font-weight: 400; font-size: .85rem; opacity: .85; }
 .toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 10px; box-shadow: 0 10px 30px #0004; font-weight: 600; max-width: 420px; }
 
 /* digitalizzatore: pagina a parte (le bozze restano in attesa finché non le confermi) */
@@ -432,6 +453,27 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .imp .drop .i { width: 28px; height: 28px; display: block; margin: 0 auto 6px; }
 .imp-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .imp-riga { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.imp-auto { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; }
+.imp-auto .switch { padding: 4px 0; }
+.imp-auto a.btn { color: var(--ink); text-decoration: none; }
+.siti { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.siti a { display: grid; grid-template-columns: 18px auto 1fr; gap: 8px; align-items: baseline; color: var(--ink); text-decoration: none; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
+.siti a:hover { border-color: var(--accent); background: var(--accent-soft); }
+.siti a b { white-space: nowrap; }
+.siti a span { color: var(--muted); font-size: .8rem; }
+.siti .i { width: 14px; height: 14px; align-self: center; color: var(--accent); }
+.provenienza { margin-top: 8px; overflow: hidden; }
+.provenienza a { font-weight: 700; }
+.prov-sito { color: var(--muted); }
+.prov-nota { font-size: .75rem; color: var(--muted); margin: -2px 0 6px; }
+.prov-foto { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.prov-foto { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+.prov-foto img { height: 130px; width: auto; max-width: 260px; object-fit: cover; border-radius: 8px; display: block; }
+.prov-foto a.scheda img { background: #fff; object-fit: contain; outline: 1px solid var(--line); }
+.prov-desc { margin-top: 4px; font-size: .8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.imp-auto-sx { flex: 1 1 340px; display: flex; flex-direction: column; gap: 4px; }
+.imp-auto-dx { flex: 1 1 280px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding-left: 20px; border-left: 1px solid var(--line); }
+.imp-auto.on { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)) , var(--surface); }
 .imp-riga input[type=text] { flex: 1; min-width: 0; }
 .imp-stato { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 10px 14px; font-size: .88rem; font-weight: 600; }
 .imp-stato .err { color: var(--danger); font-weight: 400; display: block; margin-top: 4px; }
@@ -723,6 +765,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   .det .meta { padding: 12px; }
   .seg { top: 8px; left: 8px; } .seg button { padding: 0 8px; } .seg button svg { display: none; } .pv .zoombtn { top: 8px; right: 8px; } .pv .qual { display: none; }
   .pv .sfondo { bottom: 8px; left: 8px; }
+  .det .pv.sim { height: auto; padding-top: 52px; }
+  .det .pv.sim .canvas { flex: none; height: 42vh; }
+  .det .pv.sim .sfondo { top: 8px; right: 8px; }
+  .det .pv.sim .sfondo label span { display: none; }
   .pager { padding-bottom: 110px; }
   input[type=text], input[type=search], input[type=number], input[type=date], select, textarea { font-size: 16px; }   /* iPhone: niente zoom quando si scrive */
   .det .acts { flex-wrap: wrap; }
@@ -756,6 +802,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
   <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.3h8.7a1.5 1.5 0 0 0 1.5-1.2L21 8H6.2"/><circle cx="9.5" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></symbol>
+  <symbol id="i-sim" viewBox="0 0 24 24"><path d="M3 18c3-5 6-5 9 0s6 5 9 0" stroke-dasharray="2.8 2.4"/><path d="M13 3.5l6.5 6.5M16.2 6.8 9.5 13.5"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></symbol>
@@ -985,6 +1032,22 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
           <div class="imp-riga"><input id="impLink" type="text" placeholder="link diretto a un file .zip, .rar, .7z, .pes, .xs…" spellcheck="false"><button class="btn" id="impLinkVai">Scarica</button></div>
           <span class="hint">Siti che chiedono l'accesso (Atomm): scarica a mano e usa «Cartella Download».</span>
         </div>
+        <div class="imp-box imp-auto solo-pc">
+          <div class="imp-auto-sx">
+            <label class="switch"><input type="checkbox" id="impOsserva"> <b>Metti in libreria da solo quello che scarico</b></label>
+            <span class="hint" id="impOssTesto">Scarichi un disegno dal browser e lo ritrovi già in libreria, anche se OpenHoop era chiuso. I file che erano già nella cartella Download non si toccano.</span>
+          </div>
+          <div class="imp-auto-dx">
+            <span class="sezione">Disegni gratis</span>
+            <div class="siti">
+              <a href="https://forum.embroideres.com/files/" target="_blank" rel="noopener"><svg class="i"><use href="#i-ext"/></svg><b>Embroideres</b><span>migliaia di disegni gratis; OpenHoop prende anche titolo, descrizione e foto della pagina</span></a>
+              <a href="https://www.bunnycup.com/free-embroidery-designs" target="_blank" rel="noopener"><svg class="i"><use href="#i-ext"/></svg><b>Bunnycup</b><span>set completi e disegni singoli gratis: animali, alfabeti, applicazioni</span></a>
+              <a href="https://motifgrove.com/" target="_blank" rel="noopener"><svg class="i"><use href="#i-ext"/></svg><b>MotifGrove</b><span>disegni gratis per ogni misura di telaio, senza account</span></a>
+              <a href="https://www.embroiderydesigns.com/free-embroidery-designs" target="_blank" rel="noopener"><svg class="i"><use href="#i-ext"/></svg><b>EmbroideryDesigns.com</b><span>3 disegni gratis a settimana, serve un account</span></a>
+            </div>
+            <span class="hint">Si aprono nel tuo browser: scarica come al solito e il disegno arriva da solo in libreria.</span>
+          </div>
+        </div>
       </div>
       <div class="imp-stato" id="impStato" hidden></div>
       <div class="imp-barra" id="impBarra" hidden>
@@ -1157,7 +1220,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
     <button class="btn ico ghost" data-chiudi="mDet" title="Chiudi (Esc)"><svg class="i"><use href="#i-x"/></svg></button></header>
   <div class="cols">
     <div class="pv">
-      <div class="seg"><button id="vAnt" class="on"><svg class="i"><use href="#i-image"/></svg>Anteprima</button><button id="vTel"><svg class="i"><use href="#i-frame"/></svg>Nel telaio</button><select id="dTelSel" title="Quale telaio" hidden></select></div>
+      <div class="seg"><button id="vAnt" class="on"><svg class="i"><use href="#i-image"/></svg>Anteprima</button><button id="vTel"><svg class="i"><use href="#i-frame"/></svg>Nel telaio</button><button id="vSim" title="Punto per punto, con salti e tagli (S)"><svg class="i"><use href="#i-sim"/></svg>Simulazione</button><select id="dTelSel" title="Quale telaio" hidden></select></div>
       <button class="btn zoombtn" id="dZoom" title="Zoom a schermo intero (Z)"><svg class="i"><use href="#i-zoom"/></svg>Zoom</button>
       <div class="canvas" id="dCanvas"><img class="hd" id="dImg" alt=""></div>
       <div class="sfondo">
@@ -1471,13 +1534,29 @@ async function api(u, body, secondo) {
   return j;
 }
 let tToast;
+// disegno scaricato e già messo in libreria: avviso con «Apri» (resta qualche secondo in più)
+function avvisoScaricato(D) {
+  let el = document.querySelector(".toast");
+  if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
+  const piu = D.messi > 1 ? ` ${t("e altri {}").replace("{}", D.messi - 1)}` : "";
+  const fuori = D.fuori ? `<div class="toast-nota">${esc(t("È più grande dei tuoi telai ({}): lo trovi in «Troppo grandi».").replace("{}", D.fuori))}</div>` : "";
+  el.innerHTML = D.esito === "messi" ? `${esc(t("Scaricato e messo in libreria:"))} <b>${esc(D.ultimo)}</b>${esc(piu)} <button class="btn mini" id="toastApri">${esc(t("Apri"))}</button>${fuori}`
+    : D.esito === "gia" ? `<b>${esc(D.ultimo)}</b>: ${esc(t("è già in libreria"))}` : `${esc(t("Non riuscito:"))} <b>${esc(D.ultimo)}</b>`;
+  el.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => el.hidden = true, 9000);
+  const b = el.querySelector("#toastApri");
+  if (b) b.onclick = () => { el.hidden = true; mostraDig(false); mostraImp(false); mostraSet(false); dettaglio(D.i); };
+  if (D.esito === "messi") {
+    impContatori(); if (!$("main").hidden) carica(false);
+    api("/api/info").then(r => { INFO.tot = r.tot; $("totale").textContent = `${INFO.tot.toLocaleString(LOC)} disegni`; }).catch(() => {});
+  }
+}
 function toast(t) {
   let el = document.querySelector(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
   el.textContent = t; el.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => el.hidden = true, 3200);
 }
 const apri = id => { $(id).hidden = false; };
-function chiudi(id) { $(id).hidden = true; if (id === "mDet") { carica(false); } }
+function chiudi(id) { $(id).hidden = true; if (id === "mDet") { if (typeof simFerma === "function") simFerma(); carica(false); } }
 document.addEventListener("click", e => { const b = e.target.closest("[data-chiudi]"); if (b) chiudi(b.dataset.chiudi); });
 document.querySelectorAll(".modal").forEach(m => m.addEventListener("mousedown", e => { if (e.target === m) chiudi(m.id); }));
 document.addEventListener("keydown", e => {
@@ -1546,6 +1625,11 @@ async function guardaLavoro() {
       impContatori();
     }
     GL.lib = I.libreria.attivo;
+    const D = I.scaricati;
+    if (D && GL.scar != null && D.n > GL.scar && D.ultimo) avvisoScaricato(D);
+    if (D) GL.scar = D.n;
+    if (GL.ana && !I.analisi.attivo) { if (!$("vImp").hidden) impElenco(); impContatori(); }    // analisi finita: elenco nuovo
+    GL.ana = I.analisi.attivo;
   }
   if (L && L.tipo && !L.finito && !L.errore) {
     const pc = L.totale ? Math.round(100 * L.fatti / L.totale) : 0;
@@ -1885,7 +1969,7 @@ $("prev").onclick = () => { if (pag > 0) { pag--; carica(); } };
 $("next").onclick = () => { if ((pag + 1) * PER < tot) { pag++; carica(); } };
 
 // ---------------- dettaglio ----------------
-let vistaTel = false;
+let vistaTel = false, vistaSim = false;
 const chiaveSfondo = "ricami_sfondo_anteprima";
 let sfondoDet = "";
 function applicaSfondo(colore) {
@@ -1894,6 +1978,7 @@ function applicaSfondo(colore) {
   $("dSfondoReset").hidden = !sfondoDet;
   $("dCanvas").style.setProperty("--sfondo-ricamo", sfondoDet);
   $("zoom").style.setProperty("--sfondo-ricamo", sfondoDet);
+  if (vistaSim && SIM.dove === "det" && SIM.n && cur) { simDet(); simDisegna(SIM.i); }
 }
 // lo sfondo si sceglie PER DISEGNO (si ricorda sul server e la miniatura della griglia si rifà su quel colore);
 // prima valeva per tutte le schede ed era solo nel browser
@@ -1919,6 +2004,7 @@ $("dSfondoReset").onclick = () => { scegliSfondo(""); salvaSfondo(""); $("dSfond
 
 function caricaAnteprima(aggiornaVista = false) {
   const disegno = cur, src = imgUrl(), big = new Image();
+  if (vistaSim && SIM.dove === "det" && SIM.n) { simDet(); simDisegna(SIM.i); }     // fili in prova cambiati
   big.onload = () => {
     if (cur !== disegno || src !== imgUrl()) return;
     $("dImg").src = big.src;
@@ -1943,7 +2029,7 @@ async function dettaglio(i) {
     `<button data-i="${v.i}" class="${v.i === cur.i ? "on" : ""}">${esc(v.nome)}<small>${fMM(v.w, v.h, 1, "×")} · ${v.tel >= 0 ? "telaio " + fT(INFO.telai[v.tel]) : "troppo grande"}</small></button>`).join("");
   $("dVar").onclick = e => { const b = e.target.closest("button"); if (b && +b.dataset.i !== cur.i) dettaglio(+b.dataset.i); };
   $("dAut").innerHTML = `<span>Autore</span>` + (cur.autore ? `<a id="dAutLink" title="Mostra tutti i disegni di questo autore">${esc(cur.autore)}</a>` : `<i>non indicato</i>`) +
-    (cur.raccolta ? `<div class="racc">Raccolta: ${esc(cur.raccolta)}</div>` : "") + creatoHtml(cur.creato);
+    (cur.raccolta ? `<div class="racc">Raccolta: ${esc(cur.raccolta)}</div>` : "") + creatoHtml(cur.creato) + provenienzaHtml(cur.provenienza, cur.i);
   if ($("dRiapri")) $("dRiapri").onclick = () => riapriDig(cur.creato.id);
   if ($("dAutLink")) $("dAutLink").onclick = () => { $("mDet").hidden = true; $("q").value = ""; simili = ""; filtraAutore(cur.autore); };
   $("dCol").textContent = cur.col;
@@ -1974,11 +2060,28 @@ function aggiornaDet() {
   $("dSerie").disabled = !(cur.n_serie > 1);
   $("dSerie").querySelector("span").textContent = cur.n_serie > 1 ? `Cerca serie (${cur.n_serie})` : "Cerca serie";
 }
+// simulazione nella scheda: i punti si chiedono solo quando si sceglie la vista; tela = sfondo scelto per il disegno,
+// fili = quelli in prova (se ce ne sono)
+function simDet() {
+  SIM.tela = sfondoDet || "#f6f2ea";
+  SIM.colori = cur.fili ? cur.fili.map((f, n) => PROVA.col[n] || null) : null;
+}
 function mostraVista() {
-  $("vAnt").classList.toggle("on", !vistaTel); $("vTel").classList.toggle("on", vistaTel);
-  const cv = $("dCanvas");
+  if (vistaSim) vistaTel = false;
+  $("vAnt").classList.toggle("on", !vistaTel && !vistaSim); $("vTel").classList.toggle("on", vistaTel); $("vSim").classList.toggle("on", vistaSim);
+  const cv = $("dCanvas"), pv = cv.parentNode;
   cv.querySelector(".telaio")?.remove();
-  $("dImg").hidden = vistaTel;
+  cv.querySelector(".simerr")?.remove();
+  pv.classList.toggle("sim", vistaSim);
+  $("dImg").hidden = vistaTel || vistaSim;
+  if (vistaSim) {
+    $("dTelSel").hidden = true;
+    simMonta("det"); simDet();
+    $("simBox").hidden = false; $("simCtl").hidden = false;
+    simApri(`/api/punti?i=${cur.i}`, AVV);
+    return;
+  }
+  if (SIM.dove === "det") { simFerma(); $("simBox").hidden = true; $("simCtl").hidden = true; }
   if (!vistaTel) { $("dTelSel").hidden = true; return; }
   const f = cur.scala / 100, W = +(cur.w * f).toFixed(1), Hh = +(cur.h * f).toFixed(1);
   $("dTelSel").hidden = false;
@@ -1997,8 +2100,30 @@ function mostraVista() {
   t.innerHTML = `<span class="lab" style="${entraQui ? "" : "color:var(--danger)"}">Telaio ${fMM(+tw, +th, 0)} · disegno ${fMM(+W, +Hh)}${cur.scala !== 100 ? ` (${cur.scala}%)` : ""}${entraQui ? "" : " · NON ENTRA"}</span><img src="${imgUrl(true)}" alt="" style="width:${s}px;height:${s}px">`;
   cv.appendChild(t);
 }
-$("vAnt").onclick = () => { vistaTel = false; mostraVista(); };
-$("vTel").onclick = () => { vistaTel = true; mostraVista(); };
+$("vAnt").onclick = () => { vistaTel = vistaSim = false; mostraVista(); };
+$("vTel").onclick = () => { vistaTel = true; vistaSim = false; mostraVista(); };
+$("vSim").onclick = () => { vistaSim = true; mostraVista(); };
+// zoom con la rotellina, trascinare per spostare, doppio clic per rivedere tutto (come nel digitalizzatore)
+$("dCanvas").addEventListener("wheel", e => {
+  if (!vistaSim || !SIM.n) return;
+  e.preventDefault();
+  const r = $("simTela").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  simZoom(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr);
+}, { passive: false });
+let trascDet = null;
+$("dCanvas").addEventListener("pointerdown", e => {
+  if (!vistaSim || !SIM.n || e.button !== 0) return;
+  trascDet = { x: e.clientX, y: e.clientY, ox: SIM.ox, oy: SIM.oy };
+  $("dCanvas").setPointerCapture(e.pointerId); $("dCanvas").classList.add("trascina");
+});
+$("dCanvas").addEventListener("pointermove", e => {
+  if (!trascDet) return;
+  const dpr = window.devicePixelRatio || 1;
+  SIM.ox = trascDet.ox + (e.clientX - trascDet.x) * dpr; SIM.oy = trascDet.oy + (e.clientY - trascDet.y) * dpr; SIM.mappa = null;
+  cancelAnimationFrame(SIM.rafZ); SIM.rafZ = requestAnimationFrame(() => simDisegna(SIM.i));
+});
+$("dCanvas").addEventListener("pointerup", () => { trascDet = null; $("dCanvas").classList.remove("trascina"); });
+$("dCanvas").addEventListener("dblclick", () => { if (vistaSim && SIM.n) { SIM.mappa = null; simMisura(); simDisegna(SIM.i); } });
 $("dTelSel").onchange = () => { cur.telVista = +$("dTelSel").value; mostraVista(); };
 $("dTabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -2187,7 +2312,9 @@ $("dRaccAgg").onclick = async () => {
 $("dRaccNome").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("dRaccAgg").click(); } };
 document.addEventListener("keydown", e => {
   if ($("mDet").hidden || !$("zoom").hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  if (e.key === "t" || e.key === "T") { vistaTel = !vistaTel; mostraVista(); }
+  if (e.key === "t" || e.key === "T") { vistaTel = !vistaTel; vistaSim = false; mostraVista(); }
+  if ((e.key === "s" || e.key === "S") && !e.ctrlKey && !e.metaKey) { vistaSim = !vistaSim; mostraVista(); }
+  if (e.key === " " && vistaSim && SIM.n && !e.target.closest("button")) { e.preventDefault(); $("simPlay").click(); }
   if (e.key === "z" || e.key === "Z") apriZoom();
 });
 
@@ -2564,7 +2691,8 @@ document.addEventListener("click", async e => {
 function mostraAllegati() {
   let el = $("dAllegati");
   if (!el) { el = document.createElement("div"); el.id = "dAllegati"; el.className = "hint"; el.style.marginTop = "4px"; ($("dPatchLink") || $("dExtra")).after(el); }
-  const a = cur.allegati || [];
+  const giaViste = new Set(((cur.provenienza || {}).foto || []).map(x => x.file || x));   // già mostrate come immagini
+  const a = (cur.allegati || []).filter(f => !giaViste.has(f));
   el.innerHTML = a.length ? `${t("Istruzioni e allegati:")} ` + a.map(f => `<span class="dlink" data-f="${esc(f)}" title="${t("Apri")}">${esc(f)}</span>`).join(", ") : "";
   el.hidden = !a.length;
 }
@@ -2763,6 +2891,44 @@ const VISTA = {
 };
 // «Creato da te nel digitalizzatore»: con che impostazioni (scheda di un disegno digitalizzato in OpenHoop)
 const STILE_NOME = { pulito: "pulito", schizzo: "schizzo (pittura ad ago)", linee: "linee colorate", tratti: "tratti a mano (sketch)", croce: "punto croce", redwork: "redwork" };
+// foto in una finestra dentro OpenHoop (prima il clic le scaricava: le .webp arrivavano come file generico)
+const FOTO_POP = { elenco: [], k: 0 };
+function fotoMostra(k) {
+  const L = FOTO_POP.elenco; if (!L.length) return;
+  FOTO_POP.k = (k + L.length) % L.length;
+  const x = L[FOTO_POP.k];
+  $("fotoPopImg").src = x.u;
+  const cosa = x.tipo === "scheda" ? t("Scheda del disegno") : t("Ricamo fatto");
+  $("fotoPopCap").innerHTML = `<b>${esc(cosa)}${L.length > 1 ? ` · ${FOTO_POP.k + 1}/${L.length}` : ""}</b>${x.descrizione ? `<span>${esc(x.descrizione)}</span>` : ""}`;
+  document.querySelectorAll("#fotoPop .nav").forEach(b => b.hidden = L.length < 2);
+  apri("fotoPop");
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest(".prov-foto a");
+  if (!a) return;
+  e.preventDefault();
+  fotoMostra([...a.parentNode.children].indexOf(a));
+});
+document.addEventListener("keydown", e => {
+  if ($("fotoPop").hidden) return;
+  if (e.key === "ArrowRight") fotoMostra(FOTO_POP.k + 1);
+  if (e.key === "ArrowLeft") fotoMostra(FOTO_POP.k - 1);
+});
+// scaricato da un sito (per ora forum.embroideres.com): pagina, descrizione e foto prese da lì
+function provenienzaHtml(p, i) {
+  if (!p || !p.pagina) return "";
+  // foto dei ricami fatti da altri (galleria del sito), con chi l'ha ricamato nel titolo
+  const foto = (p.foto || []).map(x => typeof x === "string" ? { file: x } : x).map(x => {
+    const u = `/api/allegato?i=${i}&f=${encodeURIComponent(x.file)}&leggi=1`;
+    const cosa = x.tipo === "scheda" ? t("Scheda del disegno") : t("Ricamo fatto");
+    return `<a href="${u}" target="_blank" class="${x.tipo === "scheda" ? "scheda" : ""}" title="${esc([cosa, x.titolo, x.descrizione].filter(Boolean).join(" — "))}"><img src="${u}" alt="${esc(x.titolo || "")}"></a>`;
+  }).join("");
+  const fatti = (p.foto || []).filter(x => x.tipo !== "scheda").length;
+  FOTO_POP.elenco = (p.foto || []).map(x => typeof x === "string" ? { file: x } : x).map(x => Object.assign({ u: `/api/allegato?i=${i}&f=${encodeURIComponent(x.file)}&leggi=1` }, x));
+  return `<div class="racc provenienza">${foto ? `<div class="prov-foto">${foto}</div>${fatti ? `<div class="prov-nota">${esc(t("Foto di chi l'ha già ricamato, poi la scheda del disegno"))}</div>` : ""}` : ""}` +
+    `${t("Scaricato da")} <a href="${esc(p.pagina)}" target="_blank" rel="noopener">${esc(p.titolo || p.pagina)}</a> <small class="prov-sito">· ${esc(p.sito || "")}</small>` +
+    (p.descrizione ? `<div class="prov-desc">${esc(p.descrizione)}</div>` : "") + `</div>`;
+}
 function creatoHtml(c) {
   if (!c) return "";
   const parti = [t("stile") + " <b>" + esc(t(STILE_NOME[c.stile] || c.stile)) + "</b>", `${n1(c.alt_mm)} mm`, t("max {} colori").replace("{}", c.max_colori)];
@@ -3094,6 +3260,7 @@ $("bMenuImp").onclick = () => $("side").classList.toggle("open");
 async function impElenco() {
   const r = await api("/api/importa");
   IMP.attesa = r.attesa; IMP.temi = r.temi; IMP.download = r.download;
+  impOssMostra(!!r.osserva);
   const ids = new Set(r.attesa.map(b => b.id));
   IMP.sel = new Set([...IMP.sel].filter(x => ids.has(x)));
   $("nImp").textContent = r.attesa.length || ""; $("nNuovi").textContent = r.recenti || "";
@@ -3121,7 +3288,7 @@ function impStato(s) {
   el.hidden = false;
   const parti = [`${s.nuovi} nuovi`, s.doppi ? `${s.doppi} già nel catalogo` : "", s.saltati ? `${s.saltati.toLocaleString(LOC)} ${t("già nella libreria (saltati)")}` : "",
     s.gia ? `${s.gia} già importati prima` : ""].filter(Boolean).join(" · ");
-  el.innerHTML = (s.attivo ? `Importo… ${s.fatti}/${s.totale} file${s.ora ? " · " + esc(s.ora) : ""} · ` : `Importazione finita: `) + parti +
+  el.innerHTML = (s.attivo ? `Importo… ${s.fatti}/${s.totale} file${s.ora ? " · " + esc(s.ora) : ""} · ` : t("Importazione finita:") + " ") + parti +
     (s.errori.length ? `<span class="err">${s.errori.slice(-5).map(esc).join("<br>")}${s.errori.length > 5 ? `<br>… e altri ${s.errori.length - 5}` : ""}</span>` : "");
   clearTimeout(IMP.timer);
   if (s.attivo) IMP.timer = setTimeout(async () => {
@@ -3384,6 +3551,15 @@ $("impDrop").ondrop = e => { e.preventDefault(); $("impDrop").classList.remove("
 $("impCartVai").onclick = () => impAvvia("/api/importa/cartella", { percorso: $("impCart").value });
 $("impCart").onkeydown = e => { if (e.key === "Enter") $("impCartVai").click(); };
 $("impDown").onclick = () => { $("impCart").value = IMP.download; impAvvia("/api/importa/cartella", { percorso: IMP.download, giorni: $("impGiorni").value }); };
+function impOssMostra(acceso) {
+  $("impOsserva").checked = acceso;
+  document.querySelector(".imp-auto").classList.toggle("on", acceso);
+}
+$("impOsserva").onchange = async e => {
+  try { const r = await api("/api/importa/osserva", { acceso: e.target.checked }); impOssMostra(r.acceso);
+    toast(r.acceso ? t("Acceso: i disegni che scarichi vanno da soli in libreria") : t("Spento: i download non si importano più da soli")); }
+  catch (err) { impOssMostra(!e.target.checked); toast(t("Non riuscito:") + " " + err.message); }
+};
 $("impLinkVai").onclick = () => impAvvia("/api/importa/link", { url: $("impLink").value });
 $("impLink").onkeydown = e => { if (e.key === "Enter") $("impLinkVai").click(); };
 function impContatori() {
@@ -3424,7 +3600,7 @@ function digMostra() {
   const sim = DIG.vista === "sim";
   $("digZoom").hidden = sim; $("simBox").hidden = !sim; $("simCtl").hidden = !sim;
   digSegni(b);
-  if (sim) simApri(`/api/digit/${b.id}/punti`, b.data + DIG.ver);
+  if (sim) { simMonta("dig"); simApri(`/api/digit/${b.id}/punti`, b.data + DIG.ver); }
   else { simFerma(); $("digImg").src = `/api/digit/${b.id}/${DIG.vista === "immagine" ? "immagine" : DIG.vista + ".webp"}?v=${encodeURIComponent(b.data)}${DIG.ver}`; }
   $("digNome").value = b.nome; $("digAlt2").value = b.alt_mm; $("digCol2").value = b.max_colori;
   $("digSemp").value = b.semplifica === true ? "si" : b.semplifica === false ? "no" : "auto";
@@ -3780,12 +3956,44 @@ $("digConferma").onclick = async () => {
 // dati dal server: { fili: [{hex, nome, num}], p: [x, y, cmd, ...] } in decimi di mm; cmd 0 punto, 1 salto, 2 taglio, 3 cambio colore
 const SIM = { chiave: "", n: 0, X: null, Y: null, C: null, col: null, fili: [], i: 0, play: false, raf: 0, k: 1, ox: 0, oy: 0, cambi: [], mappa: null };
 const SIM_TELA = "#f4efe4";
+SIM.tela = SIM_TELA; SIM.dove = "dig"; SIM.colori = null;
+// UN riproduttore solo: i suoi elementi stanno nel digitalizzatore e si spostano nella scheda del disegno quando serve
+const SIM_CASA = { box: [$("simBox").parentNode, $("simBox").nextSibling], ctl: [$("simCtl").parentNode, $("simCtl").nextSibling] };
+function simMonta(dove) {
+  if (SIM.dove === dove) return;
+  simFerma();
+  if (dove === "det") {
+    $("dCanvas").appendChild($("simBox"));
+    $("dCanvas").parentNode.appendChild($("simCtl"));
+  } else {
+    SIM_CASA.box[0].insertBefore($("simBox"), SIM_CASA.box[1]);
+    SIM_CASA.ctl[0].insertBefore($("simCtl"), SIM_CASA.ctl[1]);
+    SIM.tela = SIM_TELA; SIM.colori = null;
+  }
+  SIM.dove = dove; SIM.chiave = "";                  // dimensioni diverse: si rimisura e si ricarica
+}
+const simHost = () => SIM.dove === "det" ? $("dCanvas") : $("digVimg");
+function simErrore(testo) {
+  SIM.n = 0; SIM.chiave = "";
+  $("simAvvisi").innerHTML = ""; $("simLeg").hidden = true; $("simStato").textContent = "";
+  $("simBox").hidden = true; if (SIM.dove === "det") $("simCtl").hidden = true;
+  let e = simHost().querySelector(".simerr");
+  if (!e) { e = document.createElement("div"); e.className = "simerr"; simHost().appendChild(e); }
+  e.textContent = testo;
+}
 async function simApri(url, ver) {
   const chiave = url + "|" + ver;
+  simHost().querySelector(".simerr")?.remove();
   if (SIM.chiave !== chiave) {
     simFerma();
+    SIM.attesa = chiave;
     $("simStato").textContent = "Carico i punti…";
-    const r = await api(url + "?v=" + encodeURIComponent(ver));
+    let r;
+    try { r = await api(url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(ver)); }
+    catch (e) { if (SIM.attesa === chiave) simErrore(t("Non riesco ad aprire i punti di questo file:") + " " + e.message); return; }
+    if (SIM.attesa !== chiave) return;                 // nel frattempo si è aperto un altro disegno
+    if (!r.p || r.p.length < 6) { simErrore(t("Questo file non contiene punti da mostrare.")); return; }
+    $("simBox").hidden = false; $("simCtl").hidden = false;
     const n = r.p.length / 3, X = new Float32Array(n), Y = new Float32Array(n), C = new Uint8Array(n), col = new Uint16Array(n);
     let c = 0; const cambi = [];
     for (let j = 0; j < n; j++) {
@@ -3800,7 +4008,7 @@ async function simApri(url, ver) {
   simMisura(); simDisegna(SIM.i); simInfo();
 }
 function simMisura() {
-  const box = $("digVimg"), dpr = window.devicePixelRatio || 1;
+  const box = simHost(), dpr = window.devicePixelRatio || 1;
   const W = Math.max(200, box.clientWidth - 24), H = Math.max(200, box.clientHeight - 24);
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let j = 0; j < SIM.n; j++) if (SIM.C[j] === 0) { x0 = Math.min(x0, SIM.X[j]); x1 = Math.max(x1, SIM.X[j]); y0 = Math.min(y0, SIM.Y[j]); y1 = Math.max(y1, SIM.Y[j]); }
@@ -3822,7 +4030,7 @@ function simTratti(ctx, da, a) {
   const chiudi = () => { if (aperto) ctx.stroke(); aperto = false; };
   for (let j = Math.max(1, da); j < a; j++) {
     if (SIM.C[j] !== 0 || SIM.C[j - 1] === 2) { chiudi(); continue; }
-    if (SIM.col[j] !== colore) { chiudi(); colore = SIM.col[j]; ctx.strokeStyle = (SIM.fili[colore] || {}).hex || "#444"; }
+    if (SIM.col[j] !== colore) { chiudi(); colore = SIM.col[j]; ctx.strokeStyle = (SIM.colori && SIM.colori[colore]) || (SIM.fili[colore] || {}).hex || "#444"; }
     if (!aperto) { ctx.beginPath(); ctx.moveTo(...simPx(j - 1)); aperto = true; }
     ctx.lineTo(...simPx(j));
   }
@@ -3832,7 +4040,7 @@ function simTratti(ctx, da, a) {
     const r = SIM.k * 9;
     for (let j = Math.max(1, da); j < a; j++) {
       if (SIM.C[j] === 1) { ctx.beginPath(); ctx.moveTo(...simPx(j - 1)); ctx.lineTo(...simPx(j)); ctx.stroke(); }
-      else if (SIM.C[j] === 2) {
+      else if (SIM.C[j] === 2 && SIM.T[j]) {
         const [x, y] = simPx(j); ctx.save(); ctx.setLineDash([]); ctx.lineWidth = Math.max(1.5, SIM.k * 3);
         ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); ctx.restore();
       }
@@ -3842,7 +4050,7 @@ function simTratti(ctx, da, a) {
 }
 function simDisegna(fino) {
   const cv = $("simTela"), ctx = cv.getContext("2d");
-  ctx.fillStyle = SIM_TELA; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = SIM.tela; ctx.fillRect(0, 0, cv.width, cv.height);
   if ($("simMappa").checked) { simMappa(ctx); return; }
   simTratti(ctx, 1, fino);
   simAgo();
@@ -3883,16 +4091,20 @@ function simMappa(ctx) {
   simAvvisi();
 }
 function simStatistiche() {
-  let tagli = 0, salti = 0, lunghi = 0, corti = 0;
+  // un trasferimento lungo spesso è scritto come tanti salti brevi, ognuno col suo «taglio» (salto, taglio, salto,
+  // taglio…): la macchina taglia UNA volta e si sposta. Si conta (e si disegna) un taglio e un salto per trasferimento.
+  let tagli = 0, salti = 0, lunghi = 0, corti = 0, veri = SIM.C[0] === 0 ? 1 : 0, tagliato = false, saltato = false;
+  SIM.T = new Uint8Array(SIM.n);
   for (let j = 1; j < SIM.n; j++) {
-    if (SIM.C[j] === 2) tagli++;
-    else if (SIM.C[j] === 1 && SIM.C[j - 1] !== 1) salti++;
+    if (SIM.C[j] === 0) { veri++; tagliato = saltato = false; }
+    if (SIM.C[j] === 2) { if (!tagliato) { tagli++; SIM.T[j] = 1; } tagliato = true; }
+    else if (SIM.C[j] === 1) { if (!saltato) salti++; saltato = true; }
     else if (SIM.C[j] === 0 && SIM.C[j - 1] !== 2) {
       const d = Math.hypot(SIM.X[j] - SIM.X[j - 1], SIM.Y[j] - SIM.Y[j - 1]);
       if (d > 70) lunghi++; else if (d > 0 && d < 3) corti++;
     }
   }
-  Object.assign(SIM, { tagli, salti, lunghi, corti });
+  Object.assign(SIM, { tagli, salti, lunghi, corti, veri });
   simAvvisi();
 }
 function simAvvisi() {
@@ -3901,7 +4113,7 @@ function simAvvisi() {
   if (SIM.corti > SIM.n * 0.03) v.push(`${SIM.corti} punti più corti di 0,3 mm: rischio che il filo si spezzi.`);
   if (SIM.tagli > Math.max(8, SIM.cambi.length * 6)) v.push(`${SIM.tagli} tagli: tanti per questo disegno, la macchina si ferma spesso.`);
   if ($("simMappa").checked && SIM.troppi > 0.03) v.push(`Il ${Math.round(SIM.troppi * 100)}% del ricamo ha 5 o più strati di filo: troppo fitto, viene rigido e l'ago può rompersi.`);
-  const tot = `${SIM.n.toLocaleString(LOC)} punti · ${SIM.cambi.length + 1} colori · ${SIM.tagli} tagli · ${SIM.salti} salti`;
+  const tot = `${SIM.veri.toLocaleString(LOC)} punti · ${SIM.cambi.length + 1} colori · ${SIM.tagli} tagli · ${SIM.salti} salti`;
   $("simAvvisi").innerHTML = `<div class="hint">${tot}</div>` + (v.length ? v.map(x => `<div class="simavv">${esc(x)}</div>`).join("") : `<div class="simok">Nessun problema evidente.</div>`);
   $("simLeg").hidden = !$("simMappa").checked;
   $("simLeg").innerHTML = "Strati di filo: " + [["#b2df8a", "1"], ["#33a02c", "2"], ["#ffd600", "3"], ["#ff7f00", "4"], ["#e31a1c", "5 o più"]].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
@@ -3909,7 +4121,7 @@ function simAvvisi() {
 function simInfo() {
   const j = Math.min(SIM.i, SIM.n - 1), f = SIM.fili[SIM.col[Math.max(0, j)]] || {};
   $("simPos").value = SIM.i;
-  $("simStato").innerHTML = `Punto ${SIM.i.toLocaleString(LOC)} di ${SIM.n.toLocaleString(LOC)} · colore ${SIM.col[Math.max(0, j)] + 1} di ${SIM.cambi.length + 1}: <b>${esc((f.num || "") + " " + (f.nome || ""))}</b>`;
+  $("simStato").innerHTML = `Punto ${SIM.i.toLocaleString(LOC)} di ${SIM.n.toLocaleString(LOC)} · colore ${SIM.col[Math.max(0, j)] + 1} di ${SIM.cambi.length + 1}` + ((f.num || f.nome) ? `: <b>${esc((f.num || "") + " " + (f.nome || ""))}</b>` : "");
   $("simPlay").textContent = SIM.play ? "⏸" : "▶";
 }
 function simPasso() {
@@ -4682,5 +4894,14 @@ $("zoom").ondblclick = zAdatta;
 
 init();
 </script>
+<!-- foto dal sito, a tutto schermo -->
+<div class="modal" id="fotoPop" hidden>
+  <button class="btn ico ghost chiudi" data-chiudi="fotoPop" title="Chiudi (Esc)" style="color:#fff"><svg class="i"><use href="#i-x"/></svg></button>
+  <button class="nav sx" onclick="fotoMostra(FOTO_POP.k - 1)" title="Precedente (←)"><svg class="i"><use href="#i-left"/></svg></button>
+  <img id="fotoPopImg" alt="">
+  <div class="cap" id="fotoPopCap"></div>
+  <button class="nav dx" onclick="fotoMostra(FOTO_POP.k + 1)" title="Successiva (→)"><svg class="i"><use href="#i-right"/></svg></button>
+</div>
+
 </body>
 </html>
