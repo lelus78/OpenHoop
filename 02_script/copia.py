@@ -15,8 +15,14 @@ Le cache che OpenHoop rifà da solo non si copiano mai (miniature grandi, ricerc
 import json
 import os
 import shutil
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
+# Quanti file si copiano insieme si regola da solo (Regolatore): su un NAS ogni file costa giri di rete e uno
+# alla volta è lentissimo, ma troppi insieme affaticano un NAS con poca RAM.
+PARTENZA, MINIMO, MASSIMO = 16, 2, 32
+BLOCCO = 500            # file per giro: ogni giro è una misura di velocità (e fra un giro e l'altro si controlla «Ferma»)
 NOME = "OpenHoop - copia di sicurezza"
 SOTTO = "archivio"
 TOLTI = "_tolti"
@@ -89,11 +95,111 @@ def _uguale(a, b):
     return d <= 2 or abs(d - 3600) <= 2
 
 
-def _copia_file(src, dst):
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    tmp = dst + TMP
-    shutil.copy2(src, tmp)                       # copia anche la data: la prossima volta risulta uguale
-    os.replace(tmp, dst)
+def _copia_molti(lavori, stato, ferma):
+    """lavori: [(rel, src, dst, byte, prima)]; prima() si fa prima della copia (es. mettere da parte), o None.
+    Copia diretta senza file temporaneo: un file interrotto a metà ha misura e data diverse e la volta dopo si
+    ricopia. copy2 copia anche la data, così la volta dopo risulta uguale."""
+    fatte, lock = set(), threading.Lock()
+    tot = {"fatti": 0, "byte": 0, "errori": 0, "esempi": []}
+
+    def uno(lav):
+        rel, src, dst, b, prima = lav
+        if ferma and ferma.is_set():
+            return
+        err = None
+        try:
+            if prima:
+                prima()
+            d = os.path.dirname(dst)
+            if d not in fatte:
+                os.makedirs(d, exist_ok=True)
+                fatte.add(d)
+            shutil.copy2(src, dst)
+        except OSError as e:
+            err = str(e)[:200]
+        with lock:
+            tot["fatti"] += 1
+            tot["byte"] += b
+            if err:
+                tot["errori"] += 1
+                if len(tot["esempi"]) < 8:
+                    tot["esempi"].append([rel, err])
+            _avanza(stato, fatti=tot["fatti"], byte_fatti=tot["byte"], msg=rel)
+
+    reg = Regolatore()
+    with ThreadPoolExecutor(MASSIMO) as ex:
+        for k in range(0, len(lavori), BLOCCO):
+            if ferma and ferma.is_set():
+                break
+            blocco = lavori[k:k + BLOCCO]
+            n, t0, err0 = reg.n, time.time(), tot["errori"]
+            # solo n file in volo alla volta, anche se l'esecutore ha MASSIMO thread
+            sem = threading.Semaphore(n)
+
+            def limitato(lav):
+                with sem:
+                    uno(lav)
+            list(ex.map(limitato, blocco))
+            if tot["errori"] - err0 >= max(3, len(blocco) // 20):     # la destinazione cede: si rallenta
+                reg.errori()
+            else:
+                reg.misura(len(blocco), sum(x[3] for x in blocco), time.time() - t0)
+            _avanza(stato, paralleli=reg.n)
+    if ferma and ferma.is_set():
+        raise Fermata()
+    tot["paralleli"] = reg.storia[-30:]
+    return tot
+
+
+class Regolatore:
+    """Sceglie quanti file copiare insieme guardando la velocità di ogni giro (file + MB al secondo).
+    Ogni tanto prova a raddoppiare (o a dimezzare) e tiene il cambio solo se quel giro va davvero meglio (+10%)
+    del giro appena prima; altrimenti torna com'era. Se la destinazione rallenta per conto suo (NAS con poca RAM
+    che usa lo swap, altri lavori) non si scende alla cieca: si scende solo se scendendo va meglio."""
+    OGNI = 6                                            # misure normali fra una prova e l'altra
+    FINESTRA = 15.0                                     # secondi per misura: gli sbalzi del NAS si compensano
+
+    def __init__(self):
+        self.n, self.base, self.prima, self.su, self.giri = PARTENZA, None, None, True, self.OGNI - 1
+        self.storia = [PARTENZA]
+        self.acc = [0, 0, 0.0]                          # file, byte, secondi della misura in corso
+
+    def errori(self):
+        """La destinazione dà errori (NAS senza memoria, rete che cede): metà dei file insieme, subito."""
+        if self.n > MINIMO:
+            self.n = max(self.n // 2, MINIMO)
+            self.storia.append(self.n)
+        self.base, self.prima, self.su, self.giri, self.acc = None, None, False, 0, [0, 0, 0.0]
+
+    def misura(self, nfile, byte, secondi):
+        a = self.acc
+        a[0] += nfile
+        a[1] += byte
+        a[2] += secondi
+        if a[2] < self.FINESTRA:
+            return
+        v = (a[0] + a[1] / 2**20) / a[2]
+        self.acc = [0, 0, 0.0]
+        if self.base is None and self.prima is not None:       # prova senza riferimento (dopo errori): si annulla
+            self.n, self.prima = self.prima, None
+        if self.prima is not None:                      # questo giro era una prova
+            if v > self.base * 1.1:                     # meglio: si tiene e si riprova subito nella stessa direzione
+                self.base, self.giri = v, self.OGNI
+            else:                                       # non meglio: si torna indietro, la prossima volta l'altra direzione
+                self.n, self.su, self.giri = self.prima, not self.su, 0
+            self.prima = None
+        else:
+            self.base = v
+            self.giri += 1
+        if self.prima is None and self.giri >= self.OGNI:
+            nuovo = min(self.n * 2, MASSIMO) if self.su else max(self.n // 2, MINIMO)
+            if nuovo == self.n:                         # al limite: si prova dall'altra parte
+                self.su = not self.su
+                nuovo = min(self.n * 2, MASSIMO) if self.su else max(self.n // 2, MINIMO)
+            if nuovo != self.n:
+                self.prima, self.n = self.n, nuovo
+        if self.n != self.storia[-1]:
+            self.storia.append(self.n)
 
 
 def _sposta(src, dst):
@@ -173,19 +279,9 @@ def fai_copia(archivio, dest, cosa="tutto", stato=None, ferma=None, info=None):
         raise ValueError(f"spazio insufficiente: servono {serve / 2**30:.1f} GB, liberi {libero / 2**30:.1f} GB")
     tot_b = sum(src[r][0] for r in da_copiare)
     _avanza(stato, fase="copio", totale=len(da_copiare), byte_totale=tot_b)
-    errori, esempi, fatti, fatti_b = 0, [], 0, 0
-    for r in da_copiare:
-        if ferma and ferma.is_set():
-            raise Fermata()
-        try:
-            _copia_file(os.path.join(archivio, r), os.path.join(radice, r))
-        except OSError as e:
-            errori += 1
-            if len(esempi) < 8:
-                esempi.append([r, str(e)[:200]])
-        fatti += 1
-        fatti_b += src[r][0]
-        _avanza(stato, fatti=fatti, byte_fatti=fatti_b, msg=r)
+    t = _copia_molti([(r, os.path.join(archivio, r), os.path.join(radice, r), src[r][0], None) for r in da_copiare],
+                     stato, ferma)
+    errori, esempi, fatti, fatti_b = t["errori"], t["esempi"], t["fatti"], t["byte"]
     # file che non ci sono più nell'archivio: da parte per 30 giorni, non cancellati
     giorno = time.strftime("%Y-%m-%d")
     _avanza(stato, fase="tolti", msg="")
@@ -196,7 +292,8 @@ def fai_copia(archivio, dest, cosa="tutto", stato=None, ferma=None, info=None):
             pass
     _pulisci_tolti(base)
     riassunto = {"copiati": fatti - errori, "byte": fatti_b, "file": len(src), "byte_totali": sum(v[0] for v in src.values()),
-                 "tolti": len(via), "errori": errori, "esempi": esempi, "durata": round(time.time() - t0), "avviso": avviso}
+                 "tolti": len(via), "errori": errori, "esempi": esempi, "durata": round(time.time() - t0), "avviso": avviso,
+                 "paralleli": t.get("paralleli")}
     meta = dict(info or {}, quando=time.time(), cosa=cosa, archivio=os.path.abspath(archivio), file=len(src),
                 byte=riassunto["byte_totali"])
     with open(os.path.join(base, "copia.json" + TMP), "w", encoding="utf-8") as fh:
@@ -254,22 +351,13 @@ def ripristina(base, archivio, stato=None, ferma=None):
         raise ValueError(f"spazio insufficiente: servono {serve / 2**30:.1f} GB, liberi {libero / 2**30:.1f} GB")
     parte = os.path.join(archivio, PRIMA_DEL_RIPRISTINO, time.strftime("%Y-%m-%d %H.%M"))
     _avanza(stato, fase="ripristino", totale=len(da_copiare), byte_totale=serve)
-    errori, esempi, fatti, fatti_b, messi_da_parte = 0, [], 0, 0, 0
+    lavori = []
     for r in da_copiare:
-        if ferma and ferma.is_set():
-            raise Fermata()
         dst = os.path.join(archivio, r)
-        try:
-            if r in gia:
-                _sposta(dst, os.path.join(parte, r))
-                messi_da_parte += 1
-            _copia_file(os.path.join(radice, r), dst)
-        except OSError as e:
-            errori += 1
-            if len(esempi) < 8:
-                esempi.append([r, str(e)[:200]])
-        fatti += 1
-        fatti_b += src[r][0]
-        _avanza(stato, fatti=fatti, byte_fatti=fatti_b, msg=r)
+        prima = (lambda d=dst, p=os.path.join(parte, r): _sposta(d, p)) if r in gia else None
+        lavori.append((r, os.path.join(radice, r), dst, src[r][0], prima))
+    messi_da_parte = sum(1 for r in da_copiare if r in gia)
+    t = _copia_molti(lavori, stato, ferma)
+    errori, esempi, fatti, fatti_b = t["errori"], t["esempi"], t["fatti"], t["byte"]
     return {"copiati": fatti - errori, "byte": fatti_b, "da_parte": messi_da_parte, "cartella_da_parte": parte if messi_da_parte else "",
             "errori": errori, "esempi": esempi}
