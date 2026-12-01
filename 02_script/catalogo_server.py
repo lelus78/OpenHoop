@@ -2765,6 +2765,44 @@ def imp_conferma_avvia(body):
     return dict(_CONF)
 
 
+VARIANTI_REGOLE = "3"      # cambiare quando cambiano le regole di varianti.py: le librerie esistenti si ricalcolano
+
+
+def _varianti_aggiorna():
+    """Una volta per versione delle regole: rifà varianti.json in sottofondo (varianti.py, qualche minuto su una
+    libreria grande) e lo carica senza riavviare. Prima i gruppi si rifacevano solo a fine analisi delle immagini,
+    quindi chi aggiornava teneva i gruppi vecchi (molte misure non raggruppate)."""
+    import subprocess
+    f = os.path.join(CAT, "varianti_regole.txt")
+    try:
+        if open(f, encoding="utf-8").read().strip() == VARIANTI_REGOLE:
+            return
+    except OSError:
+        pass
+    time.sleep(90)                                  # l'avvio prima di tutto
+    if PRIMO_AVVIO or not CFG.get("pronto") or EMB is None or not DATI:
+        return
+    try:
+        r = subprocess.run([sys.executable, os.path.join(QUI, "varianti.py"), OUT, "--json"], cwd=QUI, timeout=7200,
+                           capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.returncode != 0:
+            print("varianti non ricalcolate:", (r.stderr or b"")[-300:], flush=True)
+            return
+        nuove = {int(k): g for k, g in json.load(open(os.path.join(CAT, "varianti.json"))).items()}
+        gr = {}
+        for i, g in nuove.items():
+            gr.setdefault(g, []).append(i)
+        for g in gr.values():
+            g.sort(key=lambda i: -DATI[i][2] * DATI[i][3])
+        VAR.clear(); VAR.update(nuove)                # stessi oggetti: chi li usa vede subito i gruppi nuovi
+        GRUPPO.clear(); GRUPPO.update(gr)
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(VARIANTI_REGOLE)
+        print(f"varianti ricalcolate: {len(VAR)} disegni in {len(GRUPPO)} gruppi", flush=True)
+    except Exception as e:
+        print("varianti non ricalcolate:", e, flush=True)
+
+
 def _varianti_nuove(fatti):
     """Le misure dello stesso disegno appena messe in libreria diventano UNA scheda (come fa «Sistema la libreria»
     con varianti.py, che però gira solo lì): stessa cartella e stesso nome a parte la misura finale.
@@ -2774,13 +2812,16 @@ def _varianti_nuove(fatti):
     for x in fatti:
         i = x["i"]
         rel = DATI[i][0]
-        nome = os.path.splitext(os.path.basename(rel))[0].lower().strip()
-        base, tipo = VV.base_variante(nome)
-        m = re.match(r"^(.*?)[\s_\-]*(\d{2,3})\s*(?:mm)?$", nome)
-        if not tipo and m and m.group(1) and abs(max(DATI[i][2], DATI[i][3]) - int(m.group(2))) <= 6:
-            base, tipo = m.group(1).rstrip(" _-."), "taglia"
+        base, tipo = VV.base_variante(os.path.basename(rel), DATI[i][2], DATI[i][3])   # stessa regola di varianti.py
         per.setdefault((os.path.dirname(rel).lower(), base), []).append((i, tipo))
-    gruppi = [[i for i, _ in g] for g in per.values() if len(g) > 1 and any(t for _, t in g)]
+    # qui non si guardano le immagini: solo misure dichiarate nel nome («taglia», non le copie «(2)») e tutte
+    # di misura diversa (stessa misura = disegni diversi della stessa serie, come i blocchi quilt)
+    def ok(g):
+        if len(g) < 2 or not any(t == "taglia" for _, t in g) or any(t not in ("taglia", "") for _, t in g):
+            return False
+        lati = sorted(max(DATI[i][2], DATI[i][3]) for i, _ in g)
+        return all(b - a > 0.02 * b for a, b in zip(lati, lati[1:]))
+    gruppi = [[i for i, _ in g] for g in per.values() if ok(g)]
     if not gruppi:
         return
     gid = max(list(VAR.values()) + [-1]) + 1
@@ -4406,4 +4447,5 @@ if __name__ == "__main__":
     threading.Thread(target=_aggiorna_dest, daemon=True).start()     # dischi pronti prima che servano
     threading.Thread(target=_copia_automatica, daemon=True).start()  # copia di sicurezza (Impostazioni §9)
     threading.Thread(target=_osserva_download, daemon=True).start()  # file da ricamo appena scaricati
+    threading.Thread(target=_varianti_aggiorna, daemon=True).start()  # gruppi di misure con le regole nuove
     srv.serve_forever()
