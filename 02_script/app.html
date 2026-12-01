@@ -170,13 +170,18 @@ main { min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .det .cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); flex: 1; min-height: 0; }
 .det .pv { position: relative; background: var(--surface-2); display: flex; align-items: center; justify-content: center; padding: 18px; min-height: 0; }
 .det .pv .canvas { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-.det .pv img.hd { max-width: 100%; max-height: 100%; border-radius: 10px; background: #fff; box-shadow: var(--shadow); cursor: zoom-in; }
+.det .pv img.hd { max-width: 100%; max-height: 100%; border-radius: 10px; background: var(--sfondo-ricamo, #fff); box-shadow: var(--shadow); cursor: zoom-in; }
 .seg { position: absolute; top: 16px; left: 16px; display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; z-index: 2; box-shadow: var(--shadow); }
 .seg button { border: 0; background: none; height: 30px; padding: 0 12px; border-radius: 7px; cursor: pointer; font-weight: 700; font-size: .8rem; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
 .pv .zoombtn { position: absolute; top: 16px; right: 16px; z-index: 2; box-shadow: var(--shadow); }
+.pv .sfondo { position: absolute; bottom: 14px; left: 16px; z-index: 2; display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.sfondo label { display: flex; align-items: center; gap: 7px; padding: 0 7px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.sfondo input { width: 30px; height: 30px; padding: 2px; border: 0; background: none; cursor: pointer; }
+.sfondo .btn { width: 30px; height: 30px; padding: 0; }
 .pv .qual { position: absolute; bottom: 14px; right: 16px; font-size: .72rem; color: var(--muted); background: var(--surface); padding: 2px 8px; border-radius: 8px; }
 .telaio { position: relative; border: 2.5px dashed var(--accent); border-radius: 18px; background: repeating-linear-gradient(45deg, #f7f6f1, #f7f6f1 7px, #efede5 7px, #efede5 14px); display: flex; align-items: center; justify-content: center; }
+.det .telaio { background: var(--sfondo-ricamo, repeating-linear-gradient(45deg, #f7f6f1, #f7f6f1 7px, #efede5 7px, #efede5 14px)); }
 .telaio img { position: absolute; }
 .telaio .lab { position: absolute; top: -26px; left: 0; font-size: .75rem; font-weight: 700; color: var(--accent); }
 .det .side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
@@ -375,7 +380,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
 /* zoom a schermo intero */
 #zoom { position: fixed; inset: 0; z-index: 40; background: #0c0f0e; overflow: hidden; cursor: grab; }
-#zoom img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; }
+#zoom img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; background: var(--sfondo-ricamo, transparent); }
 #zoom .bar { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; display: flex; gap: 8px; z-index: 2; }
 #zoom .tip { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: #b9c2bd; font-size: .8rem; background: #0008; padding: 4px 12px; border-radius: 10px; }
 
@@ -601,6 +606,37 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .dig .fili { display: flex; flex-wrap: wrap; gap: 6px; }
 .dig .fili button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 3px; border: 1px solid var(--line); border-radius: 99px; font-size: .78rem; background: var(--surface); color: var(--ink); cursor: pointer; }
 .dig .fili button:hover, .dig .fili button.on { border-color: var(--accent); background: var(--accent-soft); }
+.dig .fili button { text-align: left; width: 100%; }
+/* scelta dello stile: ogni stile è un piccolo telaio da ricamo (cerchio di legno + vite in alto) con dentro un
+   ricamo vero fatto in quello stile */
+.stili { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.stili button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 4px 9px; border: 1px solid var(--line);
+  border-radius: var(--r); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: center;
+  transition: border-color .15s, background .15s, transform .15s; }
+.stili button:hover { border-color: var(--accent); transform: translateY(-1px); }
+.stili button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stili .telaio { position: relative; width: 70px; height: 70px; margin-bottom: 5px; border-radius: 50%;
+  box-shadow: 0 0 0 3px #c9a274, 0 0 0 5px #8c6741, 0 3px 8px 4px #0000002e; }
+.stili .telaio::before { content: ""; position: absolute; left: 50%; top: -10px; width: 12px; height: 7px; transform: translateX(-50%);
+  border-radius: 2px; background: #8c6741; box-shadow: inset 0 -2px 0 #6e4f30; }       /* la vite del telaio */
+.stili .telaio img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.stili b { font-family: var(--f-display); font-size: .82rem; line-height: 1.15; }
+.stile-desc { margin: 8px 2px 0; min-height: 3.9em; font-size: .78rem; line-height: 1.35; color: var(--muted); }
+.stile-desc b { color: var(--ink); font-family: var(--f-display); }
+.stili button.on { border-color: var(--accent); background: var(--accent-soft); }
+.stili button.on .telaio { box-shadow: 0 0 0 3px var(--accent), 0 0 0 5px var(--accent-soft), 0 3px 8px 4px #0000002e; }
+.stili button.on .telaio::before { background: var(--accent); box-shadow: none; }
+.stili button.on .telaio::after { content: "✓"; position: absolute; right: -6px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; font-size: .72rem; font-weight: 800; background: var(--accent); color: var(--accent-ink); }
+.dig .fili .salta { margin-left: auto; flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 99px; font-weight: 700; font-size: .85rem; color: var(--danger, #c0392b); background: var(--surface); }
+.dig .fili .salta:hover { background: var(--danger, #c0392b); border-color: var(--danger, #c0392b); color: #fff; }
+.dig .fili button.via { opacity: .6; border-style: dashed; }
+.dig .fili button.via .salta { color: var(--accent); }
+.dig .fili .tag-via { flex: none; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: .7rem; background: var(--line); color: var(--ink); }
+.dig .vista { position: relative; }
+.dig .calcolo { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+.dig .calcolo span { background: var(--surface); color: var(--ink); padding: 14px 22px; border-radius: 12px; font-weight: 600; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .dig .fili i, .filiscelta i { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0002; vertical-align: -4px; }
 .dig .fili i + i { margin-left: -9px; margin-right: 3px; }
 .filiscelta { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface-2); }
@@ -632,6 +668,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   .dlg.det, .dlg.fili { height: 94vh; }
   .top, .grid { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 }
+/* strumenti aperti (Digitalizza, Importa, Impostazioni): la barra laterale si ritira come sul telefono e lo strumento
+   usa tutta la larghezza; il pulsante ☰ nel titolo la fa apparire sopra la pagina */
+.app.strumento { grid-template-columns: minmax(0, 1fr); }
+.app.strumento > aside { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 30; transform: translateX(-100%); transition: transform .2s; }
+.app.strumento > aside.open { transform: none; box-shadow: 0 0 40px #0005; }
+.app.strumento .btn.menu-btn { display: inline-flex; }
 /* ---------- telefono ---------- */
 .btn.filtri-btn { display: none; }
 .solo-tel { display: none !important; }
@@ -680,6 +722,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   .det .pane { flex: none; overflow: visible; padding: 12px; }
   .det .meta { padding: 12px; }
   .seg { top: 8px; left: 8px; } .seg button { padding: 0 8px; } .seg button svg { display: none; } .pv .zoombtn { top: 8px; right: 8px; } .pv .qual { display: none; }
+  .pv .sfondo { bottom: 8px; left: 8px; }
   .pager { padding-bottom: 110px; }
   input[type=text], input[type=search], input[type=number], input[type=date], select, textarea { font-size: 16px; }   /* iPhone: niente zoom quando si scrive */
   .det .acts { flex-wrap: wrap; }
@@ -807,7 +850,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
   <section id="vSet" hidden>
     <header>
-      <button class="btn ico menu-btn" id="bMenuSet" title="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
+      <button class="btn ico menu-btn" id="bMenuSet" title="Mostra il menu (libreria, strumenti)"><svg class="i"><use href="#i-menu"/></svg></button>
       <h2 id="setTit">Ti diamo il benvenuto in OpenHoop</h2>
       <span class="hint" id="setSotto">Quattro scelte e OpenHoop riordina i tuoi ricami: un solo file per disegno, niente doppioni, divisi per tema, con le miniature.</span>
     </header>
@@ -922,7 +965,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
   <section id="vImp" hidden>
     <header>
-      <button class="btn ico menu-btn" id="bMenuImp" title="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
+      <button class="btn ico menu-btn" id="bMenuImp" title="Mostra il menu (libreria, strumenti)"><svg class="i"><use href="#i-menu"/></svg></button>
       <h2>Importa disegni</h2>
       <span class="hint">PES, DST, JEF, VP3, EXP, HUS… anche dentro zip, RAR, 7z e LHA, e i progetti xTool (.xs) di Atomm. I doppioni vengono segnalati.</span>
       <button class="btn" id="impVediNuovi" style="margin-left:auto">Vedi gli aggiunti di recente</button>
@@ -967,7 +1010,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
   <section id="vDig" hidden>
     <header>
-      <button class="btn ico menu-btn" id="bMenuDig" title="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
+      <button class="btn ico menu-btn" id="bMenuDig" title="Mostra il menu (libreria, strumenti)"><svg class="i"><use href="#i-menu"/></svg></button>
       <h2>Digitalizza immagine</h2>
       <span class="hint">Immagini a colori piatti (clipart, cartoni). Le prove restano in attesa finché non le metti in libreria.</span>
     </header>
@@ -995,6 +1038,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
       <!-- colonna 2: anteprima -->
       <div class="vista" id="digVista">
+        <div class="calcolo" id="digCalc" hidden><span id="digCalcTesto"></span></div>
         <div class="vuota" id="digVuota">Carica un'immagine per cominciare, oppure scegli una prova in attesa.</div>
         <div id="digPieno" hidden style="display:contents">
           <div class="vtabs" id="digTabs">
@@ -1042,6 +1086,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         </div>
         <div class="blocco">
           <div class="sezione">Impostazioni</div>
+          <div class="field">Stile
+            <!-- ogni stile un piccolo telaio con un ricamo vero fatto in quello stile (stili/<stile>.webp) -->
+            <div class="stili" id="digStili" role="radiogroup" aria-label="Stile"></div>
+            <p class="stile-desc" id="digStileDesc"></p>
+            <select id="digStile" hidden><option value="pulito">pulito</option><option value="linee">linee colorate (line art)</option><option value="schizzo">schizzo (pittura ad ago)</option><option value="tratti">tratti a mano (sketch)</option><option value="croce">punto croce</option><option value="redwork">redwork (solo linee)</option></select>
+          </div>
           <div class="opz">
             <label class="field">Lato lungo mm<input type="number" id="digAlt2" min="20" max="400" step="1"></label>
             <label class="field">Colori max<input type="number" id="digCol2" min="2" max="16" step="1"></label>
@@ -1052,7 +1102,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
             </div>
           </div>
           <div class="opz">
-            <label class="field" title="Pulito: riempimenti a file regolari (cartoni, patch). Schizzo: pittura ad ago, tratti che seguono il pelo e le ciocche">Stile<select id="digStile"><option value="pulito">pulito</option><option value="schizzo">schizzo (pittura ad ago)</option><option value="croce">punto croce</option><option value="redwork">redwork (solo linee)</option></select></label>
             <label class="field" title="Sotto la misura consigliata: dettagli piccoli ingranditi, ciglia e trattini corti tolti, punte sottili spianate, meno colori">Semplifica<select id="digSemp"><option value="auto">automatica</option><option value="si">sì</option><option value="no">no</option></select></label>
             <label class="field" title="Ricamo pulito: per spostarsi l'ago non passa sopra il riempimento già fatto (qualche taglio in più). Meno tagli: l'ago passa anche sopra e si vede qualche filo di spostamento">Tagli<select id="digTagli"><option value="pulito">ricamo pulito</option><option value="pochi">meno tagli</option></select></label>
           </div>
@@ -1065,7 +1114,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
           <button class="btn" id="digRifai">Ricalcola</button>
         </div>
         <div class="blocco">
-          <div class="sezione">Fili <span class="hint" style="text-transform:none;letter-spacing:0">· clic per cambiarne uno</span></div>
+          <div class="sezione">Fili <span class="hint" style="text-transform:none;letter-spacing:0">· clic sul nome per cambiare il filo · <b>⊘</b> per non ricamare quel colore (resta la stoffa)</span></div>
           <div class="fili" id="digFili"></div>
           <div class="filiscelta" id="digScelta" hidden></div>
         </div>
@@ -1111,6 +1160,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       <div class="seg"><button id="vAnt" class="on"><svg class="i"><use href="#i-image"/></svg>Anteprima</button><button id="vTel"><svg class="i"><use href="#i-frame"/></svg>Nel telaio</button><select id="dTelSel" title="Quale telaio" hidden></select></div>
       <button class="btn zoombtn" id="dZoom" title="Zoom a schermo intero (Z)"><svg class="i"><use href="#i-zoom"/></svg>Zoom</button>
       <div class="canvas" id="dCanvas"><img class="hd" id="dImg" alt=""></div>
+      <div class="sfondo">
+        <label><input id="dSfondo" type="color" value="#f6f2ea"><span>Sfondo</span></label>
+        <button class="btn ico ghost" id="dSfondoReset" title="Ripristina sfondo" aria-label="Ripristina sfondo" hidden><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
       <span class="qual" id="dCar"></span>
     </div>
     <div class="side">
@@ -1833,8 +1886,53 @@ $("next").onclick = () => { if ((pag + 1) * PER < tot) { pag++; carica(); } };
 
 // ---------------- dettaglio ----------------
 let vistaTel = false;
+const chiaveSfondo = "ricami_sfondo_anteprima";
+let sfondoDet = "";
+function applicaSfondo(colore) {
+  sfondoDet = /^#[0-9a-f]{6}$/i.test(colore) ? colore : "";
+  $("dSfondo").value = sfondoDet || "#f6f2ea";
+  $("dSfondoReset").hidden = !sfondoDet;
+  $("dCanvas").style.setProperty("--sfondo-ricamo", sfondoDet);
+  $("zoom").style.setProperty("--sfondo-ricamo", sfondoDet);
+}
+// lo sfondo si sceglie PER DISEGNO (si ricorda sul server e la miniatura della griglia si rifà su quel colore);
+// prima valeva per tutte le schede ed era solo nel browser
+try { localStorage.removeItem(chiaveSfondo); } catch (e) {}
+function scegliSfondo(colore) {             // mentre si sceglie: solo la vista
+  const personalizzato = !!sfondoDet;
+  applicaSfondo(colore);
+  if (personalizzato !== !!sfondoDet) caricaAnteprima();
+}
+async function salvaSfondo(colore) {        // scelto: si ricorda per il disegno, miniatura rifatta
+  if (!cur) return;
+  const i = cur.i;
+  try {
+    const r = await api("/api/sfondo", { i, colore });
+    if (cur && cur.i === i) cur.sfondo = r.sfondo;
+    COLV[i] = Date.now();                    // indirizzo nuovo: il browser non riusa la miniatura vecchia
+    document.querySelectorAll(`img[src^="/img/${i}.webp"]`).forEach(im => im.src = `/img/${i}.webp?v=${AVV}&c=${COLV[i]}`);
+  } catch (e) { toast(t("Non riuscito:") + " " + e.message); }
+}
+$("dSfondo").oninput = e => scegliSfondo(e.target.value);
+$("dSfondo").onchange = e => { scegliSfondo(e.target.value); salvaSfondo(sfondoDet); };
+$("dSfondoReset").onclick = () => { scegliSfondo(""); salvaSfondo(""); $("dSfondo").focus(); };
+
+function caricaAnteprima(aggiornaVista = false) {
+  const disegno = cur, src = imgUrl(), big = new Image();
+  big.onload = () => {
+    if (cur !== disegno || src !== imgUrl()) return;
+    $("dImg").src = big.src;
+    const pc = cur.scala;
+    $("dCar").textContent = provaParam() ? t("Prova colori") : pc === 100 ? t("Alta definizione") :
+      (cur.ricalc ? `Punti ricalcolati a ${pc}% · filo 0,42 mm` : `Punti a ${pc}% · filo 0,42 mm`);
+    if (aggiornaVista && vistaTel) mostraVista();
+    if (!$("zoom").hidden) $("zImg").src = big.src;
+  };
+  big.src = src;
+}
 async function dettaglio(i) {
   cur = await api("/api/dettaglio?i=" + i);
+  applicaSfondo(cur.sfondo || "");                 // lo sfondo scelto per questo disegno (o la tela normale)
   PROVA.i = cur.i; PROVA.col = {}; PROVA.nomi = {};      // scheda riaperta: i colori in prova non salvati si azzerano
   $("dNome").textContent = cur.nome;
   $("dTema").textContent = cur.tema.toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -1845,7 +1943,8 @@ async function dettaglio(i) {
     `<button data-i="${v.i}" class="${v.i === cur.i ? "on" : ""}">${esc(v.nome)}<small>${fMM(v.w, v.h, 1, "×")} · ${v.tel >= 0 ? "telaio " + fT(INFO.telai[v.tel]) : "troppo grande"}</small></button>`).join("");
   $("dVar").onclick = e => { const b = e.target.closest("button"); if (b && +b.dataset.i !== cur.i) dettaglio(+b.dataset.i); };
   $("dAut").innerHTML = `<span>Autore</span>` + (cur.autore ? `<a id="dAutLink" title="Mostra tutti i disegni di questo autore">${esc(cur.autore)}</a>` : `<i>non indicato</i>`) +
-    (cur.raccolta ? `<div class="racc">Raccolta: ${esc(cur.raccolta)}</div>` : "");
+    (cur.raccolta ? `<div class="racc">Raccolta: ${esc(cur.raccolta)}</div>` : "") + creatoHtml(cur.creato);
+  if ($("dRiapri")) $("dRiapri").onclick = () => riapriDig(cur.creato.id);
   if ($("dAutLink")) $("dAutLink").onclick = () => { $("mDet").hidden = true; $("q").value = ""; simili = ""; filtraAutore(cur.autore); };
   $("dCol").textContent = cur.col;
   $("dTempo").textContent = `~${cur.min} min`;
@@ -1859,11 +1958,10 @@ async function dettaglio(i) {
   mostraLinkPatch(); mostraAllegati(); mostraColVar();
   $("dImg").src = "/img/" + i + ".webp?v=" + AVV + (COLV[i] ? "&c=" + COLV[i] : "");
   $("dCar").textContent = "Carico l'alta definizione…";
-  const big = new Image();
-  big.onload = () => { if (cur && cur.i === i && cur.scala === 100) { $("dImg").src = big.src; $("dCar").textContent = "Alta definizione"; } };
-  big.src = "/api/anteprima?v=" + AVV + "&i=" + i + (COLV[i] ? "&c=" + COLV[i] : "");
   disegnaFili(); disegnaRacc(); disegnaDiario(); aggiornaDet();
-  cur.scala = SCALE[i] || 100; $("mRic").checked = !NORIC.has(i); misura(cur.scala, cur.scala !== 100);
+  $("mRic").checked = !NORIC.has(i); misura(SCALE[i] || 100, false);
+  clearTimeout(tImg);
+  caricaAnteprima();
   apri("mDet");
   mostraVista();
 }
@@ -1896,7 +1994,7 @@ function mostraVista() {
   const s = Math.max(W, Hh) * k / 0.88;
   const entraQui = W <= tw && Hh <= th;
   t.style.borderColor = entraQui ? "" : "var(--danger)";
-  t.innerHTML = `<span class="lab" style="${entraQui ? "" : "color:var(--danger)"}">Telaio ${fMM(+tw, +th, 0)} · disegno ${fMM(+W, +Hh)}${cur.scala !== 100 ? ` (${cur.scala}%)` : ""}${entraQui ? "" : " · NON ENTRA"}</span><img src="/api/anteprima?v=${AVV}&tel=1&i=${cur.i}${cur.scala !== 100 ? "&scala=" + cur.scala : ""}${ricDet() ? "&ric=1" : ""}" alt="" style="width:${s}px;height:${s}px">`;
+  t.innerHTML = `<span class="lab" style="${entraQui ? "" : "color:var(--danger)"}">Telaio ${fMM(+tw, +th, 0)} · disegno ${fMM(+W, +Hh)}${cur.scala !== 100 ? ` (${cur.scala}%)` : ""}${entraQui ? "" : " · NON ENTRA"}</span><img src="${imgUrl(true)}" alt="" style="width:${s}px;height:${s}px">`;
   cv.appendChild(t);
 }
 $("vAnt").onclick = () => { vistaTel = false; mostraVista(); };
@@ -1911,10 +2009,8 @@ $("dTabs").onclick = e => {
 const PROVA = { i: null, col: {}, nomi: {}, tab: {} };
 function provaParam() { return Object.entries(PROVA.col).map(([k, h]) => `${k}:${h.slice(1)}`).join(","); }
 function provaAnteprima() {
-  const q = provaParam();
   if (vistaTel) { vistaTel = false; mostraVista(); }
-  $("dImg").src = "/api/anteprima?v=" + AVV + "&i=" + cur.i + (q ? "&col=" + q : (COLV[cur.i] ? "&c=" + COLV[cur.i] : ""));
-  $("dCar").textContent = q ? t("Prova colori") : t("Alta definizione");
+  caricaAnteprima();
 }
 async function filoTabella(marca) {
   if (!PROVA.tab[marca]) PROVA.tab[marca] = (await api("/api/fili?marca=" + encodeURIComponent(marca))).fili;
@@ -2069,7 +2165,7 @@ async function eliminaDisegni(ids) {
     const r = await api("/api/elimina", { ids });
     ids.forEach(i => SEL.delete(i)); salvaSel();
     toast((r.eliminati === 1 ? t("Disegno spostato nel cestino") : t("{} disegni spostati nel cestino").replace("{}", r.eliminati)) + " · " + t("Impostazioni → Apri il cestino"));
-    INFO = await api("/api/info"); disegnaTemi();
+    INFO = await api("/api/info"); disegnaTemi(); caricaRaccolte().catch(() => { });
     return true;
   } catch (e) { toast(t("Non eliminato:") + " " + e.message); return false; }
 }
@@ -2115,11 +2211,7 @@ function misura(pc, aggiornaImg = true) {
   if (!aggiornaImg) return;
   clearTimeout(tImg);
   $("dCar").textContent = `Disegno a ${pc}%…`;
-  tImg = setTimeout(() => {
-    const i = cur.i, big = new Image();
-    big.onload = () => { if (cur && cur.i === i && cur.scala === pc) { $("dImg").src = big.src; $("dCar").textContent = pc === 100 ? "Alta definizione" : (cur.ricalc ? `Punti ricalcolati a ${pc}% · filo 0,42 mm` : `Punti a ${pc}% · filo 0,42 mm`); if (vistaTel) mostraVista(); if (!$("zoom").hidden) { $("zImg").src = big.src; } } };
-    big.src = imgUrl();
-  }, 500);
+  tImg = setTimeout(() => caricaAnteprima(true), 500);
 }
 function esito(r) {
   const testi = r.ricalcolo ? {
@@ -2669,10 +2761,35 @@ const VISTA = {
   get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (e) { return null; } },
   set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
+// «Creato da te nel digitalizzatore»: con che impostazioni (scheda di un disegno digitalizzato in OpenHoop)
+const STILE_NOME = { pulito: "pulito", schizzo: "schizzo (pittura ad ago)", linee: "linee colorate", tratti: "tratti a mano (sketch)", croce: "punto croce", redwork: "redwork" };
+function creatoHtml(c) {
+  if (!c) return "";
+  const parti = [t("stile") + " <b>" + esc(t(STILE_NOME[c.stile] || c.stile)) + "</b>", `${n1(c.alt_mm)} mm`, t("max {} colori").replace("{}", c.max_colori)];
+  if (c.densita === "fitta") parti.push(t("stoffa colorata o scura"));
+  if (c.semplificata) parti.push(t("semplificato"));
+  if (c.pochi_tagli) parti.push(t("pochi tagli"));
+  if (c.salta) parti.push(c.salta === 1 ? t("1 colore non ricamato") : t("{} colori non ricamati").replace("{}", c.salta));
+  if (c.fili_a_mano) parti.push(t("{} fili scelti a mano").replace("{}", c.fili_a_mano));
+  if (c.esclusi) parti.push(t("{} zone escluse").replace("{}", c.esclusi));
+  if (c.zone_a_mano) parti.push(t("{} zone cambiate a mano").replace("{}", c.zone_a_mano));
+  if (c.ai) parti.push(t("Aiuto AI"));
+  return `<div class="racc creato"><img src="/api/digit/conf/${esc(c.id)}/immagine" alt="" style="width:46px;height:46px;object-fit:contain;float:left;margin:2px 8px 0 0;border-radius:4px;background:#fff">` +
+    `${t("Creato da te nel digitalizzatore")} (${esc((c.data || "").slice(0, 16))}): ${parti.join(" · ")}` +
+    `<div style="clear:both;padding-top:4px"><button class="btn mini" id="dRiapri" title="${esc(t("Una prova nuova con la stessa immagine e le stesse impostazioni: cambi quello che vuoi e premi «Digitalizza»"))}">${t("Riapri nel digitalizzatore")}</button></div></div>`;
+}
+async function riapriDig(id) {
+  try {
+    const b = await api("/api/digit/riapri", { id });
+    $("mDet").hidden = true;
+    mostraDig(true); DIG.vista = "immagine"; await digElenco(b.id);
+  } catch (e) { toast(t("Non riuscito:") + " " + e.message); }
+}
 function mostraDig(si) {
   if (si) { mostraImp(false); mostraSet(false); VISTA.salva("dig"); }
   $("vDig").hidden = !si; $("main").hidden = si || !$("vImp").hidden || !$("vSet").hidden;
   $("bDig").classList.toggle("on", si);
+  aggiornaStrumento();
   if (si) { digElenco(); digDest(); chiudiMenu(); }
 }
 $("bDig").onclick = () => mostraDig(true);
@@ -2682,10 +2799,14 @@ $("bMenuDig").onclick = () => $("side").classList.toggle("open");
 
 // ---------------- OpenHoop: primo avvio e impostazioni ----------------
 const SET = { info: null, sorgenti: [], cart: null, scopo: "sorgente", timer: null };
+function aggiornaStrumento() {          // barra laterale ritirata finché uno strumento è aperto
+  document.querySelector(".app").classList.toggle("strumento", !$("vDig").hidden || !$("vImp").hidden || !$("vSet").hidden);
+}
 function mostraSet(si) {
   if (si) { $("vDig").hidden = true; $("vImp").hidden = true; $("bDig").classList.remove("on"); $("bImp").classList.remove("on"); }
   $("vSet").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vImp").hidden;
   $("bSet").classList.toggle("on", si);
+  aggiornaStrumento();
   if (si) { setCarica(); chiudiMenu(); VISTA.salva("set"); }
 }
 $("bSet").onclick = () => mostraSet(true);
@@ -2866,6 +2987,8 @@ function copiaMostra(r) {
       if (e.ultima_ok) h += `<br>${t("Ultima copia riuscita:")} ${quando(e.ultima_ok)}`;
     }
   } else if (r.cartella && r.pronto) h += t("Nessuna copia ancora fatta.");
+  const lenta = att ? s.lento && s : e.lento && e;     // NAS Samba che rilegge le cartelle piene a ogni file nuovo
+  if (lenta) h += `<br><span style="color:var(--amber)">${t(`La copia sul NAS è molto lenta: la cartella più piena ha ${(lenta.piena || 0).toLocaleString(LOC)} file e il NAS, a ogni file nuovo, la rilegge tutta. Se il NAS usa Samba (OpenMediaVault, TrueNAS, Unraid e molti altri), aggiungi alla cartella condivisa l'opzione «case sensitive = yes»: la copia diventa molte volte più veloce.`)}</span>`;
   if (r.stesso_disco) h += `<br><span style="color:var(--danger)">${t("Attenzione: la copia è sullo stesso disco dell'archivio. Se il disco si rompe perdi anche la copia: meglio un disco esterno o il NAS.")}</span>`;
   if (r.cartella) h += `<br><span class="hint">${t("La copia è in:")} ${esc(r.cartella.replace(/[\\/]?$/, "\\") + r.nome)}</span>`;
   $("copiaMsg").innerHTML = h;
@@ -2962,6 +3085,7 @@ function mostraImp(si) {
   if (si) { $("vDig").hidden = true; $("bDig").classList.remove("on"); mostraSet(false); }
   $("vImp").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vSet").hidden;
   $("bImp").classList.toggle("on", si);
+  aggiornaStrumento();
   if (si) { impElenco(); chiudiMenu(); VISTA.salva("imp"); }
 }
 $("bImp").onclick = () => mostraImp(true);
@@ -3282,8 +3406,8 @@ async function digElenco(scegli) {
   if (DIG.cur && !DIG.bozze.some(b => b.id === DIG.cur)) DIG.cur = null;
   if (!DIG.cur && DIG.bozze.length) DIG.cur = DIG.bozze[0].id;     // apre l'ultima prova in attesa
   $("digBozze").innerHTML = DIG.bozze.map(b => `<button class="bozza ${b.id === DIG.cur ? "on" : ""}" data-id="${b.id}">
-      <img src="/api/digit/${b.id}/ricamo.webp?v=${esc(b.data)}" alt="" loading="lazy">
-      <div><b>${esc(b.nome)}</b><span class="hint">${n1(b.larg)} × ${n1(b.alt)} mm · ${b.colori} colori · ${esc(b.data)}</span></div></button>`).join("")
+      <img src="/api/digit/${b.id}/${b.da_fare ? "immagine" : "ricamo.webp"}?v=${esc(b.data)}" alt="" loading="lazy">
+      <div><b>${esc(b.nome)}</b><span class="hint">${b.da_fare ? t("da digitalizzare") : `${n1(b.larg)} × ${n1(b.alt)} mm · ${b.colori} colori`} · ${esc(b.data)}</span></div></button>`).join("")
     || `<span class="hint">Nessuna prova in attesa.</span>`;
   digMostra();
 }
@@ -3292,7 +3416,11 @@ function digMostra() {
   const b = DIG.bozze.find(x => x.id === DIG.cur);
   $("digVuota").hidden = !!b; $("digPieno").hidden = !b; $("digPan").hidden = !b;
   if (!b) return;
-  document.querySelectorAll("#digViste button").forEach(x => x.classList.toggle("on", x.dataset.v === DIG.vista));
+  if (b.da_fare) { DIG.vista = "immagine"; DIG.zone = false; }
+  document.querySelectorAll("#digViste button").forEach(x => { x.classList.toggle("on", x.dataset.v === DIG.vista); x.disabled = !!b.da_fare && x.dataset.v !== "immagine"; });
+  ["digSalva", "digConferma"].forEach(id => { if ($(id)) $(id).disabled = !!b.da_fare; });
+  // zone e Aiuto AI lavorano sull'analisi a zone: lo stile «tratti» non la usa
+  ["digZone", "digAI"].forEach(id => { if ($(id)) $(id).disabled = !!b.da_fare || b.stile === "tratti"; });
   const sim = DIG.vista === "sim";
   $("digZoom").hidden = sim; $("simBox").hidden = !sim; $("simCtl").hidden = !sim;
   digSegni(b);
@@ -3302,21 +3430,28 @@ function digMostra() {
   $("digSemp").value = b.semplifica === true ? "si" : b.semplifica === false ? "no" : "auto";
   $("digTagli").value = b.pochi_tagli ? "pochi" : "pulito";
   $("digStile").value = b.stile || "pulito";
+  stiliUI();
   $("digRwCol").value = (b.redwork && b.redwork.colore) || "rosso";
   $("digRwPas").value = String((b.redwork && b.redwork.passate) || 1);
   $("digRwStacc").checked = !!(b.redwork && b.redwork.staccati === false);
   $("digRw").hidden = $("digStile").value !== "redwork";
   document.querySelectorAll("#digDens button").forEach(x => x.classList.toggle("on", x.dataset.v === (b.densita || "normale")));
+  if (b.da_fare) {
+    $("digInfo").innerHTML = `<p class="note">${t("Scegli lo stile, la misura e le altre impostazioni, poi premi «Digitalizza».")}</p>`;
+    $("digFili").innerHTML = "";
+    digScelta(); digCambiate(); digIdon();
+    return;
+  }
   const tel = b.tel >= 0 ? `telaio ${fT(INFO.telai[b.tel])}` : `<b style="color:var(--danger)">non entra in nessun telaio</b>`;
   const tipi = Object.entries(b.tipi || {}).map(([k, n]) => `${n} ${t(PUNTO_IT[k] || k)}`).join(" · ");
   // tagli = fili da tagliare a mano (se la ricamatrice non taglia i salti): il numero più importante dopo la misura
   const tg = b.tagli ?? "?";
   $("digInfo").innerHTML = `<div class="stat"><div><span>Misura</span><b>${fMM(b.larg, b.alt)}</b></div><div><span>Tempo</span><b>~${b.minuti}′</b></div>
     <div><span>Colori</span><b>${b.colori}</b></div><div class="${tg > 15 ? "warn" : ""}" title="Salti dentro lo stesso colore: fili da tagliare a mano"><span>Tagli a mano</span><b>${tg}</b></div></div>
-    <p class="note">${b.punti.toLocaleString(LOC)} punti · ${tel} · ${b.stile === "croce" ? "punto croce" : b.stile === "redwork" ? "redwork: solo linee a punto filza" : `${b.zone} zone: ${esc(tipi)}`}</p>${digMisura(b)}` +
+    <p class="note">${b.punti.toLocaleString(LOC)} punti · ${tel} · ${b.stile === "croce" ? "punto croce" : b.stile === "redwork" ? "redwork: solo linee a punto filza" : b.stile === "linee" ? `linee colorate: ${(b.fili || []).length} colori, la stoffa resta libera` : b.stile === "tratti" ? `tratti a mano: ${(b.fili || []).length} colori, ${b.dettagli || 0} dettagli pieni (occhi, naso)` : `${b.zone} zone: ${esc(tipi)}`}</p>${digMisura(b)}` +
     (b.fonte ? `<p class="note">Disegno da ${esc(b.fonte.fonte)} · licenza <b>${esc(b.fonte.licenza)}</b>${b.fonte.autore ? " · " + esc(b.fonte.autore) : ""}` +
       (/^https:\/\//.test(b.fonte.pagina || "") ? ` · <a href="${esc(b.fonte.pagina)}" target="_blank" rel="noopener">pagina</a>` : "") + `</p>` : "");
-  $("digFili").innerHTML = (b.fili || []).map((f, k) => `<button data-k="${k}" class="${DIG.scelta === k ? "on" : ""}" title="Colore dell'immagine ${esc(f.originale)} · differenza ${f.de}${f.a_mano ? " · scelto a mano" : ""}"><i style="background:${esc(f.originale)}"></i><i style="background:${esc(f.hex || f.originale)}"></i>${esc(f.num || "")} ${esc(f.nome || "")}${f.a_mano ? " ✎" : ""}</button>`).join("");
+  $("digFili").innerHTML = (b.fili || []).map((f, k) => `<button data-k="${k}" class="${DIG.scelta === k ? "on" : ""}${f.saltato ? " via" : ""}" title="Colore dell'immagine ${esc(f.originale)} · differenza ${f.de}${f.a_mano ? " · scelto a mano" : ""}"><i style="background:${esc(f.originale)}"></i><i style="background:${esc(f.hex || f.originale)}"></i>${esc(f.num || "")} ${esc(f.nome || "")}${f.a_mano ? " ✎" : ""}${f.saltato ? `<span class="tag-via">${t("non ricamato")}</span>` : ""}<span class="salta" data-salta-k="${k}" title="${esc(f.saltato ? t("Ricama di nuovo questo colore") : t("Non ricamare questo colore (lì resta la stoffa)"))}">${f.saltato ? "↺" : "⊘"}</span></button>`).join("");
   digScelta();
   digCambiate();
   digIdon();
@@ -3362,12 +3497,35 @@ function digScelta() {
   const b = DIG.bozze.find(x => x.id === DIG.cur), f = b && b.fili && b.fili[DIG.scelta];
   $("digScelta").hidden = !f;
   if (!f) return;
-  $("digScelta").innerHTML = `<div class="hint">Colore dell'immagine <i style="background:${esc(f.originale)}"></i> ${esc(f.originale)}: scegli il filo (più in alto = più simile)</div>` +
+  $("digScelta").innerHTML = `<button data-salta="${f.saltato ? 0 : 1}">${f.saltato ? t("Ricama di nuovo questo colore") : t("Non ricamare questo colore (lì resta la stoffa)")}</button>` +
+    `<div class="hint">Colore dell'immagine <i style="background:${esc(f.originale)}"></i> ${esc(f.originale)}: scegli il filo (più in alto = più simile)</div>` +
     (f.alternative || []).map(x => `<button data-num="${esc(x.num)}" class="${x.num === f.num ? "on" : ""}"><i style="background:${esc(x.hex)}"></i>${esc(x.num)} ${esc(x.nome)}<span class="hint">diff. ${x.de}</span></button>`).join("") +
     (f.a_mano ? `<button data-num="">Torna alla scelta automatica</button>` : "");
 }
-$("digFili").onclick = e => { const c = e.target.closest("button"); if (!c) return; DIG.scelta = DIG.scelta === +c.dataset.k ? null : +c.dataset.k; digMostra(); };
+// ricalcolo lungo (schizzo: ~1 minuto): avviso grande sull'anteprima e lista ferma, se no sembrava non succedere niente
+async function digRicalcola(extra, testo) {
+  if (DIG.calcolo) return;
+  DIG.calcolo = true;
+  $("digCalcTesto").textContent = testo || t("Ricalcolo in corso… (può volerci fino a un minuto)");
+  $("digCalc").hidden = false; $("digAttesa").hidden = false;
+  try { await digAzione("/api/digit/rifai", extra); DIG.ver++; await digElenco(); }
+  catch (err) { toast(t("Non riuscito:") + " " + err.message); }
+  DIG.calcolo = false; $("digCalc").hidden = true; $("digAttesa").hidden = true;
+}
+function digSalta(f) {
+  return digRicalcola({ salta: { [f.originale]: !f.saltato } },
+    (f.saltato ? t("Rimetto il colore {}…") : t("Tolgo il colore {}…")).replace("{}", f.num || f.originale) + " " + t("(può volerci fino a un minuto)"));
+}
+$("digFili").onclick = e => {
+  const x = e.target.closest("[data-salta-k]");
+  if (x) { const b = DIG.bozze.find(y => y.id === DIG.cur); if (b) digSalta(b.fili[+x.dataset.saltaK]); return; }
+  const c = e.target.closest("button"); if (!c) return; DIG.scelta = DIG.scelta === +c.dataset.k ? null : +c.dataset.k; digMostra(); };
 $("digScelta").onclick = async e => {
+  const s = e.target.closest("button[data-salta]");
+  if (s) {                                           // «Non ricamare questo colore» / «Ricama di nuovo»
+    const b = DIG.bozze.find(x => x.id === DIG.cur);
+    return digSalta(b.fili[DIG.scelta]);
+  }
   const c = e.target.closest("button[data-num]"); if (!c) return;
   const b = DIG.bozze.find(x => x.id === DIG.cur), f = b.fili[DIG.scelta];
   if (c.dataset.num === f.num && f.a_mano) return;
@@ -3390,8 +3548,8 @@ function digCambiate() {
         || $("digRwPas").value !== String((b.redwork && b.redwork.passate) || 1)
         || $("digRwStacc").checked !== !!(b.redwork && b.redwork.staccati === false)));
   $("digRw").hidden = $("digStile").value !== "redwork";
-  $("digRifai").classList.toggle("pri", diverso);
-  $("digRifai").textContent = diverso ? "Ricalcola con queste impostazioni" : "Ricalcola";
+  $("digRifai").classList.toggle("pri", diverso || !!b.da_fare);
+  $("digRifai").textContent = b.da_fare ? t("Digitalizza") : diverso ? t("Ricalcola con queste impostazioni") : t("Ricalcola");
 }
 ["digAlt2", "digCol2", "digStile", "digSemp", "digTagli", "digRwCol", "digRwPas", "digRwStacc"].forEach(id => $(id).addEventListener("input", digCambiate));
 // punto croce: scala «quanto il disegno si presta» (0-100 %) alla misura scritta, appena si sceglie lo stile
@@ -3435,6 +3593,36 @@ async function digIdon() {
   if (ora && ora.id === b.id && (+$("digAlt2").value || ora.alt_mm) === alt && $("digStile").value === "croce") digIdonMostra(DIG.idon[k]);
 }
 $("digStile").addEventListener("input", digIdon);
+// scelta dello stile con le miniature: il <select> nascosto resta quello che conta (digCambiate, digIdon, Ricalcola)
+const STILI_UI = [
+  ["pulito", "Pulito", "Riempimenti pieni e contorni netti, come i ricami in commercio: cartoni, scritte, toppe."],
+  ["schizzo", "Schizzo", "Pittura ad ago: strati di punti che seguono pelo e ciocche, con le sfumature. Per animali e ritratti."],
+  ["linee", "Linee colorate", "Solo i tratti del disegno, ognuno col suo colore: la stoffa resta libera. Per line art e blackwork."],
+  ["tratti", "Tratti a mano", "Punti lunghi e distanziati che seguono il pelo, come uno schizzo a matita: la stoffa scura si vede in mezzo. Occhi e naso pieni."],
+  ["croce", "Punto croce", "Quadretti a crocette da 1,6 mm, come il punto croce a mano. Per disegni semplici a colori pieni."],
+  ["redwork", "Redwork", "Un filo solo e solo i contorni, a punto filza: il ricamo rosso tradizionale."],
+];
+$("digStili").innerHTML = STILI_UI.map(([v, n, d]) => `<button type="button" role="radio" aria-checked="false" data-v="${v}" aria-label="${esc(t(n))}: ${esc(t(d))}">` +
+  `<span class="telaio"><img src="/stili/${v}.webp" alt="" loading="lazy"></span><b>${esc(t(n))}</b></button>`).join("");
+function stiliDesc(v) {
+  const s = STILI_UI.find(x => x[0] === v) || STILI_UI[0];
+  $("digStileDesc").innerHTML = `<b>${esc(t(s[1]))}</b> · ${esc(t(s[2]))}`;
+}
+function stiliUI() {
+  const v = $("digStile").value;
+  document.querySelectorAll("#digStili button").forEach(b => { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  stiliDesc(v);
+}
+// passando sopra un altro stile la frase sotto dice cos'è; uscendo torna quello scelto
+$("digStili").addEventListener("mouseover", e => { const b = e.target.closest("button[data-v]"); if (b) stiliDesc(b.dataset.v); });
+$("digStili").addEventListener("mouseleave", () => stiliDesc($("digStile").value));
+$("digStili").onclick = e => {
+  const b = e.target.closest("button[data-v]"); if (!b) return;
+  $("digStile").value = b.dataset.v;
+  $("digStile").dispatchEvent(new Event("input"));
+  stiliUI();
+};
+$("digStile").addEventListener("input", stiliUI);
 $("digAlt2").addEventListener("input", () => { clearTimeout(digIdonTimer); digIdonTimer = setTimeout(digIdon, 700); });
 function digLeggi(file) {
   if (!file || !file.type.startsWith("image/")) { toast("Serve un file immagine (PNG, JPG, WEBP…)"); return; }
@@ -3445,9 +3633,9 @@ function digLeggi(file) {
 async function digInvia(img, nome, fonte) {
   $("digVuota").hidden = true; $("digPieno").hidden = false; $("digImg").src = img; $("digAttesa").hidden = false; $("digMsg").innerHTML = ""; zEsci(); DIG.zone = false;
   try {
-    const b = await api("/api/digit", { img, nome, alt: $("digAlt").value, colori: $("digCol").value, fonte });
-    DIG.vista = "ricamo"; await digElenco(b.id);
-  } catch (e) { toast("Digitalizzazione non riuscita: " + e.message); await digElenco(); }
+    const b = await api("/api/digit", { img, nome, alt: $("digAlt").value, colori: $("digCol").value, fonte, calcola: false });
+    DIG.vista = "immagine"; await digElenco(b.id);
+  } catch (e) { toast(t("Immagine non caricata:") + " " + e.message); await digElenco(); }
   $("digAttesa").hidden = true;
 }
 // «Cerca disegni gratis»: Iconify (emoji a colori), OpenClipart (CC0), su richiesta Wikimedia. La ricerca si traduce in inglese.
@@ -3549,11 +3737,15 @@ async function digAzione(url, extra = {}) {
   return api(url, { id: DIG.cur, ...extra });
 }
 $("digRifai").onclick = async () => {
-  $("digAttesa").hidden = false;
+  if (DIG.calcolo) return;
+  DIG.calcolo = true;
+  $("digCalcTesto").textContent = t("Digitalizzo… (da pochi secondi a un minuto, secondo lo stile e la misura)");
+  $("digCalc").hidden = false; $("digAttesa").hidden = false;
   const densita = (document.querySelector("#digDens button.on") || {}).dataset?.v || "normale";
-  try { await digAzione("/api/digit/rifai", { nome: $("digNome").value, alt: $("digAlt2").value, colori: $("digCol2").value, semplifica: $("digSemp").value, pochi_tagli: $("digTagli").value === "pochi", stile: $("digStile").value, densita, redwork: { colore: $("digRwCol").value, passate: +$("digRwPas").value, staccati: !$("digRwStacc").checked } }); DIG.ver++; await digElenco(); }
+  const prima = (DIG.bozze.find(x => x.id === DIG.cur) || {}).da_fare;   // appena caricata: dopo si guarda il ricamo
+  try { await digAzione("/api/digit/rifai", { nome: $("digNome").value, alt: $("digAlt2").value, colori: $("digCol2").value, semplifica: $("digSemp").value, pochi_tagli: $("digTagli").value === "pochi", stile: $("digStile").value, densita, redwork: { colore: $("digRwCol").value, passate: +$("digRwPas").value, staccati: !$("digRwStacc").checked } }); DIG.ver++; if (prima) DIG.vista = "ricamo"; await digElenco(); }
   catch (e) { toast("Non riuscito: " + e.message); }
-  $("digAttesa").hidden = true;
+  DIG.calcolo = false; $("digCalc").hidden = true; $("digAttesa").hidden = true;
 };
 $("digNome").onchange = async () => {             // rinominare = rifare con lo stesso calcolo (veloce)
   if (!$("digNome").value.trim()) return;
@@ -4428,7 +4620,12 @@ cPill();
 const Z = { s: 1, x: 0, y: 0, drag: null };
 function zApplica() { $("zImg").style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`; righello(); }
 const ricDet = () => cur && !NORIC.has(cur.i) && cur.scala !== 100;     // intelligente: il server decide se serve ricalcolare
-const imgUrl = () => "/api/anteprima?v=" + AVV + "&i=" + cur.i + (cur.scala !== 100 ? "&scala=" + cur.scala : "") + (ricDet() ? "&ric=1" : "");
+function imgUrl(tel = false) {
+  const q = provaParam();
+  return "/api/anteprima?v=" + AVV + "&i=" + cur.i + (cur.scala !== 100 ? "&scala=" + cur.scala : "") +
+    (ricDet() ? "&ric=1" : "") + (tel ? "&tel=1" : sfondoDet ? "&trasp=1" : "") +
+    (q ? "&col=" + q : COLV[cur.i] ? "&c=" + COLV[cur.i] : "");
+}
 // mm del disegno coperti dall'immagine: il disegno occupa l'88% del lato (margine 6% per parte)
 const spanMm = () => Math.max(cur.w, cur.h) * cur.scala / 100 / 0.88;
 function pxMmSchermo() { try { const v = +localStorage.getItem("ricami_pxmm"); if (v) return v / devicePixelRatio; } catch (e) {} return 0; }

@@ -47,7 +47,7 @@ open source and tested on real stitch-outs: if something doesn't work on your ma
   in your thread colours, on felt/twill or fully stitched. The design's stitched background is removed
   automatically, and the patch is saved next to the original design in your library.
 - **Compositions** of several designs with **lettering** in 140 embroidery fonts.
-- **Digitizer** for simple flat-colour images, with stitch-by-stitch simulation; **find free designs** online
+- **Digitizer** with six styles you pick by their look — clean, sketch, **coloured lines**, **hand strokes**, cross stitch, redwork — with stitch-by-stitch simulation, colours you can skip (the fabric shows) and **find free designs** online
   (translated search, licences shown).
 - **Import** new downloads: files, zip/RAR/7z/LHA archives, folders, links and xTool/Atomm `.xs` projects; duplicates are detected
   (also between files of the same download), shown side by side, and the file in your machine's format is kept.
@@ -64,11 +64,13 @@ From version 1.0.1 OpenHoop tells you when a new version is out and **updates it
 
 ## Screenshots
 
+<p align="center"><img src="docs/screenshots/styles.jpg" alt="Six digitizing styles: clean, sketch, coloured lines, hand strokes, cross stitch, redwork — each hoop is a real stitched design" width="860"></p>
+
 <p align="center"><img src="docs/screenshots/design_card.jpg" alt="Design card: real size, stitching time, hand trims and threads matched to your brand" width="800"></p>
 
 | Patch maker | Digitizer |
 | --- | --- |
-| <img src="docs/screenshots/patch_maker.jpg" alt="Patch maker" width="400"> | <img src="docs/screenshots/digitizer.jpg" alt="Digitizer" width="400"> |
+| <img src="docs/screenshots/patch_maker.jpg" alt="Patch maker" width="400"> | <img src="docs/screenshots/digitizer.jpg" alt="Digitizer: pick a style by its look" width="400"> |
 | **Stitch-by-stitch simulation** | **Settings: folders, machine, hoops** |
 | <img src="docs/screenshots/simulation.jpg" alt="Stitch simulation" width="400"> | <img src="docs/screenshots/settings.jpg" alt="Settings" width="400"> |
 | **Your library: search by meaning** | **Import: filters, attachments, duplicates flagged** |
@@ -78,7 +80,7 @@ From version 1.0.1 OpenHoop tells you when a new version is out and **updates it
 | **One-click updates** | |
 | <img src="docs/screenshots/updates.jpg" alt="Updates" width="400"> | |
 
-<sub>Designs in the new screenshots are lettering made with OpenHoop's own embroidery fonts.</sub>
+<sub>Designs in the screenshots are lettering made with OpenHoop's own embroidery fonts and test images digitized by OpenHoop — no commercial designs.</sub>
 
 ## Install (Windows 10/11)
 

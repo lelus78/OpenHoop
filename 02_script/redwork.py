@@ -74,10 +74,20 @@ def maschere_tratto(A, ink):
         lm, nm = ndimage.label(macchie)
         for k in range(1, nm + 1):
             m = lm == k
-            if m.sum() / ppm ** 2 <= PALLINO_MM2 and _pieno_davvero(m):
+            if m.sum() / ppm ** 2 <= PALLINO_MM2 and _pieno_davvero(m) and not _incrocio(m, ink, ppm):
                 pallini.append(m)
                 ink = ink & ~m
     return ink, pallini
+
+
+def _incrocio(m, ink, ppm):
+    """Macchia da cui partono 5 o più linee (raggi): è il centro di una stella o di un asterisco (le linee lì si
+    accavallano e il tratto sembra spesso), non una pupilla. Pupille, bottoni e bacche dell'agrifoglio in grappolo
+    toccano al più 3-4 cose (con 3 sparivano 15 bacche su 18)."""
+    r = max(2, int(round(0.8 * ppm)))
+    anello = ndimage.binary_dilation(m, iterations=r) & ~ndimage.binary_dilation(m, iterations=max(1, r // 2)) & ink
+    _, n = ndimage.label(anello, np.ones((3, 3), bool))
+    return n >= 5
 
 
 def _ponti(ink, ppm, gap=PONTE):
@@ -235,11 +245,16 @@ def _punti(P, passo=PASSO, dev=DEV):
 
 def linee(A):
     """-> (lati [(nodo_a, nodo_b, [punti mm])], nodi {id: (x, y) mm}, pallini [maschere])."""
-    ppm = A["ppm"]
     ink = inchiostro(A)
     M, pallini = maschere_tratto(A, ink) if a_tratto(A, ink) else maschere(A)
     if not M.any():
         return [], {}, pallini
+    lati, nodi = rete(M, A["ppm"])
+    return lati, nodi, pallini
+
+
+def rete(M, ppm):
+    """Maschera delle linee -> rete: (lati [(nodo_a, nodo_b, [punti mm])], nodi {id: (x, y) mm})."""
     rami, _ = DG._percorsi_scheletro(M)
     rami = [r for r in rami if len(r) >= 2]
 
@@ -303,7 +318,7 @@ def linee(A):
         if len(pts) < 2:
             continue
         lati.append((a, b, pts))
-    return lati, nodi, pallini
+    return lati, nodi
 
 
 def _lung(pts):
@@ -428,15 +443,8 @@ def filo(colore):
     return dict(fl[k], originale=h, de=round(float(d[k]), 1))
 
 
-def digitalizza_redwork(A, colore="rosso", passate=1, staccati=True):
-    """-> (EmbPattern, info). passate=1 filza singola (come i commerciali), 3 = filza tripla (linea marcata).
-    staccati=False: via i pezzetti isolati più piccoli di STACCATO_MM (fiocchi di neve, puntini): ognuno è un
-    salto, cioè un filo da tagliare a mano."""
-    import pyembroidery as pe
-    from componi import _fermo
-    ppm = A["ppm"]
-    lati, nodi, pallini = linee(A)
-    # reti separate (pezzi di disegno non collegati)
+def _componenti(lati, nodi):
+    """Reti separate (pezzi di disegno non collegati): liste di indici dei lati."""
     pad = {u: u for u in nodi}
 
     def rad(u):
@@ -449,7 +457,46 @@ def digitalizza_redwork(A, colore="rosso", passate=1, staccati=True):
     comps = defaultdict(list)
     for e, (a, b, _) in enumerate(lati):
         comps[rad(a)].append(e)
-    comps = list(comps.values())
+    return list(comps.values())
+
+
+def _corse(lati, nodi, comps, passate, qui=(0.0, 0.0)):
+    """Ogni rete in un percorso continuo (ripassando i tratti già fatti), sempre la più vicina a dove si è."""
+    corse = []
+    da_fare = list(comps)
+    while da_fare:
+        k = min(range(len(da_fare)), key=lambda i: min(math.dist(qui, nodi[u]) for e in da_fare[i] for u in lati[e][:2]))
+        pts = _percorso(lati, nodi, da_fare.pop(k), qui)
+        if passate >= 3:                         # filza tripla (o quintupla): avanti, indietro, avanti...
+            t = [pts[0]]
+            for q in pts[1:]:
+                t += [q, t[-1], q] if passate == 3 else [q, t[-1], q, t[-1], q]
+            pts = t
+        if len(pts) >= 2:
+            corse.append(pts)
+            qui = pts[-1]
+    return corse
+
+
+def tratti_rete(m, ppm, passate=3):
+    """Stile «linee»: le linee sottili di un colore (maschera) come nei redwork: ogni rete di linee che si toccano
+    in un percorso continuo, ripassando negli stessi buchi i tratti già fatti invece di saltare e tagliare (gatto
+    geometrico: 95 tagli con la filza zona per zona). -> lista di tratti [punti mm]."""
+    lati, nodi = rete(m, ppm)
+    if not lati:
+        return []
+    return _corse(lati, nodi, _componenti(lati, nodi), passate)
+
+
+def digitalizza_redwork(A, colore="rosso", passate=1, staccati=True):
+    """-> (EmbPattern, info). passate=1 filza singola (come i commerciali), 3 = filza tripla (linea marcata).
+    staccati=False: via i pezzetti isolati più piccoli di STACCATO_MM (fiocchi di neve, puntini): ognuno è un
+    salto, cioè un filo da tagliare a mano."""
+    import pyembroidery as pe
+    from componi import _fermo
+    ppm = A["ppm"]
+    lati, nodi, pallini = linee(A)
+    comps = _componenti(lati, nodi)                # reti separate (pezzi di disegno non collegati)
     pieni = [p for p in (_pieno(m, ppm) for m in pallini) if len(p) >= 2]
     tolti = 0
     if not staccati:
@@ -468,20 +515,8 @@ def digitalizza_redwork(A, colore="rosso", passate=1, staccati=True):
             pieni = []
         tolti = prima - len(comps) - len(pieni)
     # ordine: sempre la rete più vicina a dove si è (si parte in alto a sinistra)
-    qui = (0.0, 0.0)
-    corse = []
-    da_fare = list(comps)
-    while da_fare:
-        k = min(range(len(da_fare)), key=lambda i: min(math.dist(qui, nodi[u]) for e in da_fare[i] for u in lati[e][:2]))
-        pts = _percorso(lati, nodi, da_fare.pop(k), qui)
-        if passate >= 3:                         # filza tripla: avanti, indietro, avanti
-            t = [pts[0]]
-            for q in pts[1:]:
-                t += [q, t[-1], q]
-            pts = t
-        if len(pts) >= 2:
-            corse.append(pts)
-            qui = pts[-1]
+    corse = _corse(lati, nodi, comps, passate)
+    qui = corse[-1][-1] if corse else (0.0, 0.0)
     # pallini pieni: se una linea ci passa accanto (≤ 1,5 mm) si fanno in deviazione da quella linea (si entra, si
     # riempie, si torna sulla linea: niente salto); gli altri da soli, dopo
     from scipy.spatial import cKDTree

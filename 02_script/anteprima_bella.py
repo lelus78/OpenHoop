@@ -10,17 +10,17 @@ from PIL import Image, ImageDraw, ImageFilter
 FILO_MM = 0.42                     # spessore del filo da ricamo (40 wt) in mm
 
 
-def _tela(size, rnd):
-    """Sfondo tipo lino chiaro: rumore leggero + trama orizzontale/verticale."""
-    base = Image.new("RGB", (size, size), (246, 242, 234))
+def _tela(size, rnd, scura=False):
+    """Sfondo tipo lino con trama orizzontale e verticale."""
+    base = Image.new("RGB", (size, size), (20, 20, 24) if scura else (246, 242, 234))
     d = ImageDraw.Draw(base)
     passo = max(2, size // 160)
     for y in range(0, size, passo):
-        c = 236 + rnd.randint(-4, 4)
-        d.line([(0, y), (size, y)], fill=(c, c - 3, c - 10))
+        c = (26 if scura else 236) + rnd.randint(-4, 4)
+        d.line([(0, y), (size, y)], fill=(c, c, c + 4) if scura else (c, c - 3, c - 10))
     for x in range(0, size, passo * 2):
-        c = 240 + rnd.randint(-4, 4)
-        d.line([(x, 0), (x, size)], fill=(c, c - 3, c - 9))
+        c = (24 if scura else 240) + rnd.randint(-4, 4)
+        d.line([(x, 0), (x, size)], fill=(c, c, c + 4) if scura else (c, c - 3, c - 9))
     return base.filter(ImageFilter.GaussianBlur(0.6))
 
 
@@ -58,7 +58,7 @@ def mappa(pat, size=600):
     return img
 
 
-def render(pat, size=320, ss=3, sfondo=True):
+def render(pat, size=320, ss=3, sfondo=True, tela_scura=False):
     """pat = pyembroidery.EmbPattern. ss = supersampling (disegna ss volte più grande poi riduce)."""
     x0, y0, x1, y1 = (float(v) for v in pat.bounds())          # anche se i punti sono numeri numpy
     S = size * ss
@@ -70,7 +70,7 @@ def render(pat, size=320, ss=3, sfondo=True):
     rnd = random.Random(7)
     # sfondo=True tela, False bianco, None trasparente (per metterlo dentro il telaio disegnato dalla pagina)
     if sfondo:
-        img = _tela(S, rnd).convert("RGBA")
+        img = _tela(S, rnd, tela_scura).convert("RGBA")
     else:
         img = Image.new("RGBA", (S, S), (255, 255, 255, 255 if sfondo is False else 0))
     ombra = Image.new("RGBA", (S, S), (0, 0, 0, 0))

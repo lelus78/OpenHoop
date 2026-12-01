@@ -956,9 +956,69 @@ def applica_semantica(rgb, z, info, pal, semantica):
     return pal
 
 
+STOFFA_DE = 12.0      # ΔE Lab: colori così vicini al fondo dell'immagine sono stoffa nello stile «linee»
+
+
+def _togli_colore_stoffa(rgb, et, fondo, pal):
+    """Stile «linee»: il colore del fondo dell'immagine è la stoffa OVUNQUE, anche chiuso dentro le linee (il bianco
+    dentro il gatto, il nero tra le linee colorate). Fondo = il colore più presente sul bordo dell'immagine: chiaro
+    (già tolto da sfondo()) o scuro (fondo nero: sfondo() vede solo i chiari e il nero era un colore da riempire).
+    -> (et, fondo) aggiornati."""
+    from skimage.color import rgb2lab
+    H, W = et.shape
+    b = np.concatenate([et[0], et[-1], et[:, 0], et[:, -1]])
+    conta = np.bincount(b + 1, minlength=len(pal) + 1)     # 0 = già fondo
+    if conta.argmax() == 0 and fondo.any():
+        rif = np.median(rgb[fondo][:, :3], 0)
+    else:
+        rif = np.asarray(pal[int(conta[1:].argmax())], float)[:3]
+    labp = rgb2lab(np.asarray(pal, float)[None, :, :3] / 255.0)[0]
+    labr = rgb2lab(rif[None, None] / 255.0)[0, 0]
+    via = np.nonzero(np.linalg.norm(labp - labr, axis=1) < STOFFA_DE)[0]
+    if len(via):
+        m = np.isin(et, via)
+        et = et.copy()
+        et[m] = -1
+        fondo = fondo | m
+    return et, fondo
+
+
+SIMILI_DE = 10.0      # ΔE2000: nello stile «linee» colori più vicini di così sono lo stesso filo
+PICCOLO_MM2 = 15.0    # mm²: nello stile «linee» un colore così piccolo (e < 2% delle linee) non vale un cambio filo
+
+
+def _unisci_simili(info, pal):
+    """Line art con sfumature (arancio che passa al giallo lungo il tratto): il raggruppamento dei colori ne fa 2-3
+    varianti quasi uguali (ΔE2000 4-9: gatto arcobaleno 13 colori invece di 8). Ognuna va nella variante simile
+    con più area, a catena. -> lista colore -> colore."""
+    from collections import defaultdict
+    from skimage.color import rgb2lab, deltaE_ciede2000
+    area = defaultdict(float)
+    for o in info:
+        area[o["colore"]] += o["area_mm2"]
+    lab = rgb2lab(np.asarray(pal, float)[None, :, :3] / 255.0)[0]
+    dove = list(range(len(pal)))
+    tot = sum(area.values()) or 1.0
+    for c in sorted(area, key=lambda c: area[c]):   # dal più piccolo
+        cand = [k for k in area if k != c and area[k] >= area[c] and dove[k] == k]
+        if not cand:
+            continue
+        d, k = min((float(deltaE_ciede2000(lab[c], lab[k])), k) for k in cand)
+        # colore minuscolo (grigio dell'antialiasing ai lati delle linee nere: 8 mm² in 6 pezzetti) = il più vicino
+        briciola = area[c] < PICCOLO_MM2 and area[c] < 0.02 * tot
+        if d < SIMILI_DE or briciola:
+            dove[c] = k
+            area[k] += area[c]
+    for c in range(len(dove)):
+        while dove[dove[c]] != dove[c]:
+            dove[c] = dove[dove[c]]
+    return dove
+
+
 def analizza(percorso, altezza_mm=100, max_colori=12, forzati=None, marca=None, esclusi=None, semantica=None,
-             semplifica=False):
-    """forzati = {colore dell'immagine "#rrggbb": numero del filo} scelti a mano nella pagina."""
+             semplifica=False, solo_linee=False):
+    """forzati = {colore dell'immagine "#rrggbb": numero del filo} scelti a mano nella pagina.
+    solo_linee: stile «linee» (line art colorata): il colore del fondo è stoffa anche dentro le linee."""
     rgb, ppm, linee, (rit, lato_px) = carica_con_linee(percorso, altezza_mm)
     # zone escluse ed etichette arrivano in frazioni dell'immagine ORIGINALE: si portano sul disegno ritagliato
     esclusi = [p for p in (a_ritaglio(rit, fx, fy) for fx, fy in (esclusi or [])) if 0 <= p[0] < 1 and 0 <= p[1] < 1]
@@ -998,6 +1058,8 @@ def analizza(percorso, altezza_mm=100, max_colori=12, forzati=None, marca=None, 
             m_e = lab_e == lab_e[r, c]
             et[m_e] = -1
             fondo = fondo | m_e
+    if solo_linee:
+        et, fondo = _togli_colore_stoffa(rgb, et, fondo, pal)
     registro = []                                   # PASSO 23: cosa ha cambiato la semplificazione (per la pagina)
     z, info = zone(et, ppm, pal, ingrandisci=semplifica, registro=registro)
     z, info = dividi_zone(rgb, z, info, ppm)
@@ -1107,6 +1169,9 @@ def analizza(percorso, altezza_mm=100, max_colori=12, forzati=None, marca=None, 
     # cambi di filo inutili; le zone si uniscono come se fossero dello stesso colore fin dall'inizio
     primo = {}
     canon = [primo.setdefault(f["num"], k) for k, f in enumerate(filo)]
+    if solo_linee:                                  # sfumature lungo le linee: varianti quasi uguali = un filo
+        simili = _unisci_simili(info, pal)
+        canon = [canon[simili[i]] for i in range(len(canon))]
     if canon != list(range(len(filo))):
         for o in info:
             o["colore"] = canon[o["colore"]]
@@ -1125,7 +1190,8 @@ def analizza(percorso, altezza_mm=100, max_colori=12, forzati=None, marca=None, 
     oy, ox = min(Hf - H, int(round(rit[1] * Hf))), min(Wf - W, int(round(rit[0] * Wf)))
     piena[oy:oy + H, ox:ox + W] = regioni
     return {"rgb": rgb, "ppm": ppm, "fondo": fondo, "etichette": et, "zone": z, "info": info, "palette": pal, "fili": filo,
-            "regioni": piena, "semplificato": semplificato, "ritaglio": rit, "lato_px": lato_px}
+            "regioni": piena, "semplificato": semplificato, "ritaglio": rit, "lato_px": lato_px,
+            "rete": bool(solo_linee)}
 
 
 # ---------------------------------------------------------------- 4-5: punti
@@ -1333,12 +1399,14 @@ def unita_di_ricamo(A):
     for k, u in enumerate(unita):
         if k in fatto:
             continue
-        if u["zona"]["punto"] == "fill":
+        # stile «linee»: anche le linee sottili dello stesso colore che si toccano (una rete sola, senza tagli)
+        tipo = u["zona"]["punto"]
+        if tipo == "fill" or (tipo == "filza3" and A.get("rete")):
             for j in range(k + 1, len(unita)):
                 v = unita[j]
                 # stesso colore E stesso livello: la testa della renna (sopra il muso) unita alle corna (sotto)
                 # finiva ricamata prima del muso, che la copriva tutta
-                if j not in fatto and v["zona"]["punto"] == "fill" and v["zona"]["colore"] == u["zona"]["colore"] \
+                if j not in fatto and v["zona"]["punto"] == tipo and v["zona"]["colore"] == u["zona"]["colore"] \
                         and v["zona"]["livello"] == u["zona"]["livello"] \
                         and (u["maschera"] & ndimage.binary_dilation(v["maschera"], iterations=4)).any():
                     u = {"zona": u["zona"] if u["zona"]["livello"] <= v["zona"]["livello"] else v["zona"],
@@ -2421,6 +2489,10 @@ def _digitalizza(A, stile, dens_base):
         _dens = DENSITA.get(sc.get("densita"), dens_base)
         p_sc = sc.get("punto")
         ang_sc = float(sc["angolo"]) % 180 if isinstance(sc.get("angolo"), (int, float)) else None
+        # colore tolto dalla lista dei fili («Non ricamare questo colore»: il fondo nero di un'immagine per stoffa
+        # scura, anche le righe nere dentro il disegno): niente punti, lì resta la stoffa
+        if not p_sc and A.get("salta") and A["fili"][o["colore"]]["originale"] in A["salta"]:
+            p_sc = "salta"
         if p_sc == "salta":
             o["angolo"] = "saltata"
             tr = []
@@ -2475,6 +2547,9 @@ def _digitalizza(A, stile, dens_base):
             tr = satin_pieno(maschera_poligono(u["maschera"], ppm), o["asse"])
         elif o["punto"] == "satin":
             tr = satin_linea(u["maschera"], ppm, oltre=~A["fondo"] & (A["zone"] != o["id"]))
+        elif A.get("rete"):                             # stile «linee»: rete continua come nei redwork
+            import redwork as RW
+            tr = RW.tratti_rete(u["maschera"], ppm, o.get("passate", 3))
         else:
             tr = filza3_linea(u["maschera"], ppm, o.get("passate", 3))
         # PASSO 27: una zona non deve MAI sparire in silenzio. Il dente sinistro del draghetto (4,4 mm², largo 1,3 mm,

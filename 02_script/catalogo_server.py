@@ -130,6 +130,30 @@ if not FIGLIO:
                 PATCH_ORIG[_p["voce"][0]] = _p["origine"]
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    # ORDINE dei disegni aggiunti (01/12/2026): le miniature si salvano col NUMERO del disegno (img/<n>.webp). Al
+    # lavoro i disegni nuovi prendono il numero nell'ordine in cui arrivano (toppe importate, poi il gatto
+    # digitalizzato); al riavvio i file si leggevano per tipo (prima tutti i digitalizzati, poi gli importati): il
+    # gatto passava davanti alle toppe e da lì in poi ogni scheda mostrava la miniatura del disegno accanto.
+    # ordine_extra.txt (un percorso per riga, aggiunto a ogni disegno nuovo) rimette l'ordine di quando sono entrati
+    _extra = DATI[N_DATIJS:]
+    try:
+        _ord = [r for r in open(os.path.join(CAT, "ordine_extra.txt"), encoding="utf-8").read().splitlines() if r]
+    except OSError:
+        _ord = []
+    if _ord:
+        _per = {}
+        for _d in _extra:
+            _per.setdefault(_d[0], []).append(_d)
+        _nuovo = []
+        for _r in _ord:
+            if _per.get(_r):
+                _nuovo.append(_per[_r].pop(0))
+        _messi = {id(_d) for _d in _nuovo}
+        _nuovo += [_d for _d in _extra if id(_d) not in _messi]       # entrati con una versione vecchia
+        DATI[N_DATIJS:] = _nuovo
+    with open(os.path.join(CAT, "ordine_extra.txt.tmp"), "w", encoding="utf-8") as _fh:
+        _fh.write("".join(_d[0] + "\n" for _d in DATI[N_DATIJS:]))
+    os.replace(os.path.join(CAT, "ordine_extra.txt.tmp"), os.path.join(CAT, "ordine_extra.txt"))
     # versioni dei colori di un disegno («Scarta ma prendi i suoi colori», poi si sceglie nella scheda): il file
     # ha già i colori di quella attiva, qui solo la sequenza per miniature e fili (dati.js non si riscrive)
     try:
@@ -300,6 +324,7 @@ except (OSError, ValueError):
     STATO = {}
 SET = {k: set(STATO.get(k, [])) for k in ("pref", "ric")}             # percorsi
 RACCOLTE = {k: list(v) for k, v in STATO.get("raccolte", {}).items()}  # nome -> [percorsi]
+SFONDI = dict(STATO.get("sfondi", {}))           # percorso -> "#rrggbb": stoffa scelta per il disegno (anteprime)
 DIARIO = STATO.get("diario", [])                                      # [{id, percorso, data, su, note, foto}]
 _stato_lock = threading.Lock()
 
@@ -357,7 +382,7 @@ def mancano(i):
 def salva_stato():
     with _stato_lock:
         dati = {k: sorted(v) for k, v in SET.items()}
-        dati.update(kit=KIT, posseduti=sorted(POSS), raccolte=RACCOLTE, diario=DIARIO, telai=TELAI)
+        dati.update(kit=KIT, posseduti=sorted(POSS), raccolte=RACCOLTE, diario=DIARIO, telai=TELAI, sfondi=SFONDI)
         tmp = F_STATO + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(dati, fh, ensure_ascii=False)
@@ -631,7 +656,7 @@ def cerca(p):
     pag, per = int(p.get("pagina", "0")), int(p.get("per", "120"))
     return {"tot": len(risultati), "n_file": n_file, "items": [voce(i, sc) for i, sc in risultati[pag * per:(pag + 1) * per]],
             "clip": EMB is not None, "clip_n": _n_emb, "vaghi": vaghi, "conteggi": conteggi(tel, tema),
-            "n_pref": sum(1 for x in SET["pref"] if x in IDX), "n_ric": sum(1 for x in SET["ric"] if x in IDX),
+            "n_pref": sum(1 for x in SET["pref"] if vivo(x)), "n_ric": sum(1 for x in SET["ric"] if vivo(x)),
             "misura": mis, "tol": round(tol * 100), "fuori_tel": max(0, fuori_tel)}
 
 
@@ -670,30 +695,38 @@ def leggi_col(v):
     return out
 
 
-def anteprima(i, S=1800, tel=False, scala=1.0, ric=False, col=None):
+def anteprima(i, S=1800, tel=False, scala=1.0, ric=False, col=None, trasparente=False):
     """Anteprima grande realistica (filo spesso 0,42 mm con ombra e riflesso, su tela) per dettaglio e zoom.
-    tel=True: sfondo trasparente, per metterla nel telaio disegnato dalla pagina. Salvata in _catalogo/img_xl.
+    tel=True: immagine trasparente da 900 px per il telaio. trasparente=True: HD per la tela colorata della pagina.
     scala != 1: disegno ridimensionato ma filo sempre 0,42 mm veri => si vede se i punti si aprono o si ammassano."""
     pc = round(scala * 100)
     ric = ric and pc != 100 and serve_ricalcolo(i, scala)
-    f = os.path.join(CAT, "img_xl", f"{i}{'_t' if tel else ''}{'' if pc == 100 else (f'_r{pc}' if ric else f'_s{pc}')}.webp")
+    tipo = "_t" if tel else "_trasp" if trasparente else ""
+    misura = "" if pc == 100 else (f"_r{pc}" if ric else f"_s{pc}")
+    f = os.path.join(CAT, "img_xl", f"{i}{tipo}{misura}.webp")
     if os.path.exists(f) and not col:
         return open(f, "rb").read()
     from anteprima_bella import render
     pat = ricalcolato(DATI[i][0], scala) if ric else leggi_scalato(i, scala)
+    sfondo = None if tel or trasparente else True
     if col:                                                 # prova colori: al volo, non si salva
         pat = _col_sostituiti(pat, col)
-        im = render(pat, 1200 if not tel else 900, ss=1 if not tel else 2, sfondo=None if tel else True)
+        im = render(pat, 1200 if not tel else 900, ss=1 if not tel else 2, sfondo=sfondo)
         b = io.BytesIO()
         im.save(b, "WEBP", quality=88)
         return b.getvalue()
-    im = render(pat, 900 if tel else S, ss=2, sfondo=None if tel else True)
+    im = render(pat, 900 if tel else S, ss=2, sfondo=sfondo)
     b = io.BytesIO()
     im.save(b, "WEBP", quality=90)
     os.makedirs(os.path.dirname(f), exist_ok=True)
-    with open(f + ".tmp", "wb") as fh:
-        fh.write(b.getvalue())
-    os.replace(f + ".tmp", f)
+    tmp = f + f".{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(b.getvalue())
+        os.replace(tmp, f)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     return b.getvalue()
 
 
@@ -1398,11 +1431,24 @@ def carica_tolti():
     except (OSError, ValueError):
         via = set()
     ultimo = {d[0]: n for n, d in enumerate(DATI)}      # stesso file in più voci (reimportato): vale l'ultima
+    # prima gli eliminati (un attimo), poi i file spariti (lento sui dischi grandi): altrimenti nel primo minuto
+    # dopo l'avvio i disegni eliminati tornavano nelle raccolte e nei contatori
     for n, d in enumerate(DATI):
-        if ultimo[d[0]] != n or d[0] in via or not os.path.exists(os.path.join(OUT, d[0])):
+        if ultimo[d[0]] != n or d[0] in via:
             TOLTI.add(n)
     _CT.clear()
     _CONTEGGI.clear()
+    for n, d in enumerate(DATI):
+        if n not in TOLTI and not os.path.exists(os.path.join(OUT, d[0])):
+            TOLTI.add(n)
+    _CT.clear()
+    _CONTEGGI.clear()
+
+
+def vivo(rel):
+    """Il disegno è ancora in libreria (non eliminato né sparito): i contatori contano solo questi."""
+    j = IDX.get(rel)
+    return j is not None and j not in TOLTI
 
 
 def elimina(ids):
@@ -1431,9 +1477,15 @@ def elimina(ids):
             fatti.append(i)
             for k in ("pref", "ric"):
                 SET[k].discard(rel)
+        # anche dalle raccolte: il contatore («Toppe CAI 3») contava ancora il disegno eliminato
+        tolti_rel = {DATI[i][0] for i in fatti}
+        for n in RACCOLTE:
+            RACCOLTE[n] = [x for x in RACCOLTE[n] if x not in tolti_rel]
         with open(F_ELIMINATI + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(sorted(set(via)), fh, ensure_ascii=False)
         os.replace(F_ELIMINATI + ".tmp", F_ELIMINATI)
+    if fatti:
+        salva_stato()                                   # preferiti/ricamati/raccolte senza gli eliminati
     _CT.clear()
     _CONTEGGI.clear()
     return {"eliminati": len(fatti), "cestino": os.path.join(OUT, "_cestino")}
@@ -1512,6 +1564,71 @@ def _bozza_info(did):
     return info
 
 
+def _da_fatta(did):
+    """Info di una bozza già digitalizzata (salvare o confermare una appena caricata non ha senso)."""
+    info = _bozza_info(did)
+    if info.get("da_fare"):
+        raise ValueError(tr("premi prima «Digitalizza»"))
+    return info
+
+
+DIG_CONF = os.path.join(DIG_DIR, "confermati")
+_CONF_CACHE = {"mt": None, "per": {}}
+# impostazioni della prova che si ricopiano riaprendo un disegno nel digitalizzatore
+_DIG_OPZ = ("nome", "alt_mm", "max_colori", "forzati", "esclusi", "semantica", "ai", "semplifica", "stile", "densita",
+            "scelte", "redwork", "pochi_tagli", "salta")
+
+
+def creato_con(rel):
+    """Come è stato fatto un disegno digitalizzato in OpenHoop: le impostazioni della prova confermata
+    (confermati/<id>/info.json; quelle vecchie senza «percorso» si riconoscono dal nome). None se non è suo."""
+    if not os.path.isdir(DIG_CONF):
+        return None
+    mt = os.path.getmtime(DIG_CONF)
+    if _CONF_CACHE["mt"] != mt:
+        per = {}
+        for did in os.listdir(DIG_CONF):
+            try:
+                inf = json.load(open(os.path.join(DIG_CONF, did, "info.json"), encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            k = inf.get("percorso") or os.path.join(DIG_TEMA, inf.get("nome", "") + ".pes")
+            if k not in per or inf.get("data", "") > per[k][1].get("data", ""):
+                per[k] = (did, inf)
+        _CONF_CACHE.update(mt=mt, per=per)
+    x = _CONF_CACHE["per"].get(rel)
+    if not x:
+        return None
+    did, inf = x
+    return {"id": did, "stile": inf.get("stile") or "pulito", "alt_mm": inf.get("alt_mm"), "max_colori": inf.get("max_colori"),
+            "densita": inf.get("densita") or "normale", "semplificata": bool(inf.get("semplificata")),
+            "pochi_tagli": bool(inf.get("pochi_tagli")), "salta": len(inf.get("salta") or []),
+            "fili_a_mano": len(inf.get("forzati") or {}), "esclusi": len(inf.get("esclusi") or []),
+            "zone_a_mano": len(inf.get("scelte") or []), "ai": bool(inf.get("ai")), "data": inf.get("data", ""),
+            "redwork": inf.get("redwork")}
+
+
+def digit_riapri(body):
+    """«Riapri nel digitalizzatore»: una prova nuova con l'immagine e le impostazioni di un disegno già confermato
+    (da rifare senza il fondo nero, più grande...). Si apre da digitalizzare, come un'immagine appena caricata."""
+    did = str(body.get("id", ""))
+    if not re.fullmatch(r"[0-9a-f]{6,20}", did) or not os.path.isdir(os.path.join(DIG_CONF, did)):
+        raise ValueError("prova d'origine non trovata")
+    src = os.path.join(DIG_CONF, did)
+    vec = json.load(open(os.path.join(src, "info.json"), encoding="utf-8"))
+    nuovo = f"{int(time.time() * 1000):x}"
+    d = os.path.join(DIG_BOZZE, nuovo)
+    os.makedirs(d)
+    for f in os.listdir(src):
+        if f.startswith("immagine.") or f == "fonte.json":
+            shutil.copyfile(os.path.join(src, f), os.path.join(d, f))
+    info = {k: vec[k] for k in _DIG_OPZ if k in vec}
+    info.update(data=time.strftime("%Y-%m-%d %H:%M:%S"), da_fare=True, larg=0, alt=0, colori=0, punti=0)
+    with open(os.path.join(d, "info.json"), "w", encoding="utf-8") as fh:
+        json.dump(info, fh, ensure_ascii=False)
+    return dict(info, id=nuovo)
+
+
 def digit_elenco():
     if not os.path.isdir(DIG_BOZZE):
         return []
@@ -1525,7 +1642,7 @@ def digit_elenco():
 
 
 def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=None, ai=None, semplifica=None,
-                   stile="pulito", densita="normale", scelte=None, redwork=None, pochi_tagli=False):
+                   stile="pulito", densita="normale", scelte=None, redwork=None, pochi_tagli=False, salta=None):
     """Digitalizza l'immagine della bozza con le opzioni date e riscrive PES, anteprime e info.
     pochi_tagli: gli spostamenti possono passare sopra il riempimento già fatto (meno tagli, qualche filo in vista).
     redwork = {"colore": "rosso"|…|"#rrggbb", "passate": 1|3} per lo stile «redwork»."""
@@ -1534,10 +1651,14 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
     import pyembroidery
     from PIL import Image
     sorg = next(os.path.join(d, f) for f in os.listdir(d) if f.startswith("immagine."))
+    salta = sorted(set(salta or []))                   # colori dell'immagine da non ricamare («#rrggbb»)
+    if stile == "tratti":
+        return _calcola_tratti(d, sorg, nome, alt, ncol, forzati, salta)
     with _DIGIT_LOCK:                                       # un calcolo alla volta: usa molta memoria
-        opz = dict(max_colori=ncol, forzati=forzati or {}, marca=None, esclusi=esclusi or [], semantica=semantica or [])
+        opz = dict(max_colori=ncol, forzati=forzati or {}, marca=None, esclusi=esclusi or [], semantica=semantica or [],
+                   solo_linee=stile == "linee")    # line art: il colore del fondo è stoffa anche dentro le linee
         # PASSO 22: misura consigliata, dall'analisi a 100 mm (si rifà solo se cambiano esclusioni/colori/etichette)
-        chiave_m = json.dumps([esclusi or [], ncol, semantica or [], 3], sort_keys=True)
+        chiave_m = json.dumps([esclusi or [], ncol, semantica or [], 3] + (["linee"] if stile == "linee" else []), sort_keys=True)
         f_m = os.path.join(d, "misura.json")
         try:
             cache = json.load(open(f_m, encoding="utf-8"))
@@ -1557,7 +1678,7 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
             A = A100
         else:
             A = DG.analizza(sorg, alt, semplifica=semp, **opz)
-        stile = stile if stile in DG.STILI or stile in ("croce", "redwork") else "pulito"
+        stile = stile if stile in DG.STILI or stile in ("croce", "redwork", "linee", "tratti") else "pulito"
         rw = _redwork_opz(redwork) if stile == "redwork" else None
         densita = densita if densita in DG.DENSITA else "normale"
         croce = None
@@ -1569,12 +1690,18 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
         elif stile == "redwork":                        # solo le linee, un filo, punto filza (come i redwork dell'archivio)
             import redwork as RW
             pat, inf = RW.digitalizza_redwork(A, colore=rw["colore"], passate=rw["passate"], staccati=rw["staccati"])
-        else:
-            pat, inf = DG.digitalizza(A, stile=stile, densita=densita, scelte=scelte or [], pochi_tagli=bool(pochi_tagli))
+        else:                                           # «linee»: punti come «pulito», linee sottili in rete continua
+            A["salta"] = set(salta)
+            pat, inf = DG.digitalizza(A, stile="pulito" if stile == "linee" else stile, densita=densita,
+                                      scelte=scelte or [], pochi_tagli=bool(pochi_tagli))
         x0, y0, _, _ = pat.bounds()
         pat.translate(-x0, -y0)                             # angolo in alto a sinistra a 0,0 (Brother)
         pyembroidery.write_pes(pat, os.path.join(d, "ricamo.pes"), {"pes version": 6})
-        render(pat, 2400, ss=1, sfondo=True).save(os.path.join(d, "ricamo.webp"), "WEBP", quality=90)   # grande: per lo zoom
+        stoffa = _stoffa_da_salta(salta)
+        if stoffa:                                  # fondo tolto («Non ricamare»): l'anteprima sulla stoffa di quel colore
+            su_colore(pat, 2400, stoffa).save(os.path.join(d, "ricamo.webp"), "WEBP", quality=90)
+        else:
+            render(pat, 2400, ss=1, sfondo=True).save(os.path.join(d, "ricamo.webp"), "WEBP", quality=90)   # grande: per lo zoom
         rg = A["regioni"]                               # zone cliccabili per «Escludi zone»: id in R+G
         Image.fromarray(np.stack([rg & 255, (rg >> 8) & 255, (rg >> 16) & 255], -1).astype(np.uint8)).save(os.path.join(d, "regioni.png"))
         DG.foglio_analisi(A, f"{nome}  {alt:.0f} mm").convert("RGB").save(os.path.join(d, "analisi.webp"), "WEBP", quality=88)
@@ -1586,6 +1713,7 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
             "semantica": semantica or [], "ai": ai, "misura": misura,
             "semplifica": semplifica, "semplificata": semp, "semplificato": A.get("semplificato", []), "stile": stile,
             "densita": densita, "scelte": scelte or [], "croce": croce, "redwork": rw, "pochi_tagli": bool(pochi_tagli),
+            "salta": salta, "stoffa": _stoffa_da_salta(salta),
             "tipi_zona": _tipi_zona(A, DG),
             "tagli": inf.get("tagli"),
             "larg": larg, "alt": altz, "punti": int(inf["punti"]), "colori": int(inf["colori"]),
@@ -1593,12 +1721,111 @@ def _calcola_bozza(d, nome, alt, ncol, forzati=None, esclusi=None, semantica=Non
             "tel": telaio_min(larg, altz), "zone": len(A["info"]), "tipi": conta,
             "sequenza": ["#%06x" % (t.color & 0xFFFFFF) for t in pat.threadlist],
             "fili": [{"hex": f.get("hex"), "nome": f.get("nome"), "num": f.get("num"), "originale": f["originale"], "de": f["de"],
-                      "a_mano": f.get("a_mano", False),
+                      "a_mano": f.get("a_mano", False), "saltato": f["originale"] in salta,
                       "alternative": [{"hex": x.get("hex"), "nome": x.get("nome"), "num": x.get("num"), "de": x["de"]} for x in f.get("alternative", [])]}
-                     for f in ([inf["filo"]] if stile == "redwork" and inf.get("filo") else A["fili"])]}
+                     for f in ([inf["filo"]] if stile == "redwork" and inf.get("filo") else _fili_usati(A, stile))]}
     with open(os.path.join(d, "info.json"), "w", encoding="utf-8") as fh:
         json.dump(info, fh, ensure_ascii=False)
     return info
+
+
+def _calcola_tratti(d, sorg, nome, alt, ncol, forzati=None, salta=()):
+    """Stile «tratti» (sketch stitch, tratti.py): niente analisi a zone, colori e direzioni presi dai tratti
+    dell'immagine; ~10 s invece di 30-60."""
+    import digitalizza as DG
+    import tratti as TR
+    from anteprima_bella import render
+    import pyembroidery
+    with _DIGIT_LOCK:
+        rgb, ppm = DG.carica(sorg, alt)
+        pat, inf = TR.digitalizza_tratti(rgb, ppm, max_colori=ncol, forzati=forzati or {}, salta=set(salta))
+        x0, y0, _, _ = pat.bounds()
+        pat.translate(-x0, -y0)
+        bordo = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
+        tela_scura = float(np.median(bordo @ np.array([0.2126, 0.7152, 0.0722]))) < 100
+        pyembroidery.write_pes(pat, os.path.join(d, "ricamo.pes"), {"pes version": 6})
+        render(pat, 2400, ss=1, tela_scura=tela_scura).save(os.path.join(d, "ricamo.webp"), "WEBP", quality=90)
+        inf.pop("mappa").convert("RGB").save(os.path.join(d, "analisi.webp"), "WEBP", quality=88)
+    larg, altz = float(inf["larg"]), float(inf["alt"])
+    info = {"nome": nome, "alt_mm": alt, "max_colori": ncol, "data": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "forzati": forzati or {}, "esclusi": [], "semantica": [], "ai": None, "misura": None, "semplifica": None,
+            "semplificata": False, "semplificato": [], "stile": "tratti", "densita": "normale", "scelte": [],
+            "croce": None, "redwork": None, "pochi_tagli": False, "tipi_zona": [], "tagli": inf["tagli"], "salta": list(salta),
+            "stoffa": inf.get("stoffa"),
+            "larg": larg, "alt": altz, "punti": int(inf["punti"]), "colori": int(inf["colori"]),
+            "minuti": round(inf["punti"] / PUNTI_AL_MINUTO + inf["colori"] * CAMBIO_COLORE_S / 60),
+            "tel": telaio_min(larg, altz), "zone": 0, "tipi": {}, "dettagli": inf["dettagli"],
+            "sequenza": ["#%06x" % (t.color & 0xFFFFFF) for t in pat.threadlist],
+            "fili": [{"hex": f.get("hex"), "nome": f.get("nome"), "num": f.get("num"), "originale": f["originale"],
+                      "de": f["de"], "a_mano": f.get("a_mano", False), "saltato": f.get("saltato", False),
+                      "alternative": [{"hex": x.get("hex"), "nome": x.get("nome"), "num": x.get("num"), "de": x["de"]}
+                                      for x in f.get("alternative", [])]} for f in inf["fili"]]}
+    with open(os.path.join(d, "info.json"), "w", encoding="utf-8") as fh:
+        json.dump(info, fh, ensure_ascii=False)
+    return info
+
+
+def _stoffa_da_salta(salta):
+    """Colore tolto più scuro (il fondo nero di un'immagine per stoffa scura) = la stoffa su cui va il ricamo."""
+    if not salta:
+        return None
+    lum = lambda h: 0.2126 * int(h[1:3], 16) + 0.7152 * int(h[3:5], 16) + 0.0722 * int(h[5:7], 16)
+    return min(salta, key=lum)
+
+
+def su_colore(pat, size, colore):
+    """Anteprima del ricamo su una stoffa di quel colore («#rrggbb»)."""
+    from anteprima_bella import render
+    from PIL import Image
+    im = render(pat, size, ss=1, sfondo=None)
+    tela = Image.new("RGBA", im.size, colore)
+    tela.alpha_composite(im)
+    return tela.convert("RGB")
+
+
+def miniatura_sfondo(i):
+    """Miniature della griglia (img, img_hd) sullo sfondo scelto per il disegno, o di nuovo quelle normali."""
+    rel = DATI[i][0]
+    colore = SFONDI.get(rel)
+    if not colore:
+        _miniature_nuove(i, rel)
+        return
+    import pyembroidery
+    from PIL import Image
+    im = su_colore(leggi_scalato(i), 720, colore)
+    im.thumbnail((240, 240), Image.LANCZOS)
+    quad = Image.new("RGB", (240, 240), colore)
+    quad.paste(im, ((240 - im.width) // 2, (240 - im.height) // 2))
+    for sub in ("img_hd", "img"):
+        os.makedirs(os.path.join(CAT, sub), exist_ok=True)
+        f = os.path.join(CAT, sub, f"{i}.webp")
+        quad.save(f + ".tmp.webp", "WEBP", quality=85)
+        os.replace(f + ".tmp.webp", f)
+
+
+def sfondo_disegno(body):
+    """Sfondo scelto nella scheda del disegno: si ricorda per quel disegno e la miniatura si rifà con quel colore."""
+    i = int(body["i"])
+    if not 0 <= i < len(DATI):
+        raise ValueError("disegno sconosciuto")
+    colore = str(body.get("colore") or "").lower()
+    rel = DATI[i][0]
+    if re.fullmatch(r"#[0-9a-f]{6}", colore):
+        SFONDI[rel] = colore
+    else:
+        SFONDI.pop(rel, None)
+    salva_stato()
+    miniatura_sfondo(i)
+    return {"ok": True, "sfondo": SFONDI.get(rel)}
+
+
+def _fili_usati(A, stile):
+    """Fili da mostrare: nello stile «linee» solo quelli ricamati (il colore del fondo è stoffa, le sfumature unite
+    a un filo solo), negli altri tutti i colori dell'immagine come sempre."""
+    if stile != "linee":
+        return A["fili"]
+    usati = {o["colore"] for o in A["info"]}
+    return [f for k, f in enumerate(A["fili"]) if k in usati]
 
 
 def _redwork_opz(r):
@@ -1689,6 +1916,14 @@ def digit_nuovo(body):
         with open(os.path.join(d, "fonte.json"), "w", encoding="utf-8") as fh:
             json.dump(f, fh, ensure_ascii=False)
     nome = pulisci(os.path.splitext(body.get("nome") or "immagine")[0], 60)
+    alt, ncol = max(20.0, min(400.0, float(body.get("alt") or 100))), max(2, min(16, int(body.get("colori") or 12)))
+    if body.get("calcola") is False:
+        # la pagina: prima le impostazioni (stile, misura...), poi «Digitalizza» (= rifai). Niente calcolo adesso
+        info = {"nome": nome, "alt_mm": alt, "max_colori": ncol, "data": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "da_fare": True, "larg": 0, "alt": 0, "colori": 0, "punti": 0}
+        with open(os.path.join(d, "info.json"), "w", encoding="utf-8") as fh:
+            json.dump(info, fh, ensure_ascii=False)
+        return dict(info, id=did)
     try:
         info = _calcola_bozza(d, nome, max(20.0, min(400.0, float(body.get("alt") or 100))),
                               max(2, min(16, int(body.get("colori") or 12))))
@@ -1745,9 +1980,14 @@ def digit_rifai(body):
                 scelte.append(v)
     redwork = body.get("redwork") if isinstance(body.get("redwork"), dict) else vec.get("redwork")
     pochi_tagli = bool(body["pochi_tagli"]) if "pochi_tagli" in body else bool(vec.get("pochi_tagli"))
+    salta = set(vec.get("salta") or [])
+    if isinstance(body.get("salta"), dict):             # {"#rrggbb": true = non ricamarlo, false = di nuovo}
+        for h, si in body["salta"].items():
+            if re.fullmatch(r"#[0-9a-f]{6}", h):
+                (salta.add if si else salta.discard)(h)
     info = _calcola_bozza(d, nome, max(20.0, min(400.0, float(body.get("alt") or vec["alt_mm"]))),
                           max(2, min(16, int(body.get("colori") or vec["max_colori"]))), forzati, esclusi,
-                          semantica, vec.get("ai"), semplifica, stile, densita, scelte, redwork, pochi_tagli)
+                          semantica, vec.get("ai"), semplifica, stile, densita, scelte, redwork, pochi_tagli, salta)
     return dict(info, id=body["id"])
 
 
@@ -1797,7 +2037,7 @@ def digit_scarta(body):
 def digit_salva(body):
     """Copia il PES della bozza su chiavetta/cartella (per provarlo in macchina senza confermarlo)."""
     d = _bozza_dir(body.get("id"))
-    nome = _bozza_info(body["id"])["nome"]
+    nome = _da_fatta(body["id"])["nome"]
     root = body.get("dest", "")
     if not re.match(r"^[A-Z]:\\$", root) or not _dest_ok(root):
         raise ValueError("destinazione non valida")
@@ -1843,6 +2083,11 @@ def _aggiungi_al_catalogo(voce_d, ricalcola=True):
     _non_piu_eliminato(voce_d[0])
     i = len(DATI)
     DATI.append(voce_d)
+    try:                                                # stesso numero anche dopo il riavvio (vedi ordine_extra.txt)
+        with open(os.path.join(CAT, "ordine_extra.txt"), "a", encoding="utf-8") as fh:
+            fh.write(voce_d[0] + "\n")
+    except OSError:
+        pass
     LOW.append(voce_d[0].lower())
     NOMI.append(os.path.splitext(os.path.basename(voce_d[0]))[0])
     IDX[voce_d[0]] = i
@@ -1945,7 +2190,7 @@ def _miniature_veloci(i, rel, d):
 def digit_conferma(body):
     """La bozza entra in libreria: PES in Ricami_ordinati/DIGITALIZZATI + voce nel catalogo + miniatura."""
     d = _bozza_dir(body.get("id"))
-    info = _bozza_info(body["id"])
+    info = _da_fatta(body["id"])
     cart = os.path.join(OUT, DIG_TEMA)
     os.makedirs(cart, exist_ok=True)
     base = info["nome"]
@@ -1969,7 +2214,15 @@ def digit_conferma(body):
             json.dump(elenco, fh, ensure_ascii=False)
         os.replace(f + ".tmp", f)
     _miniature_nuove(i, rel)
-    # l'immagine d'origine e le opzioni restano accanto, in confermati/ (servono alla scuola)
+    if info.get("stoffa"):                          # fatto per stoffa scura (fondo tolto): anteprime su quel colore
+        SFONDI[rel] = info["stoffa"]
+        salva_stato()
+        miniatura_sfondo(i)
+    # l'immagine d'origine e le opzioni restano accanto, in confermati/ (servono alla scuola e alla scheda del
+    # disegno: «come l'hai creato», «Riapri nel digitalizzatore»)
+    info["percorso"] = rel
+    with open(os.path.join(d, "info.json"), "w", encoding="utf-8") as fh:
+        json.dump(info, fh, ensure_ascii=False)
     os.makedirs(os.path.join(DIG_DIR, "confermati"), exist_ok=True)
     shutil.move(d, os.path.join(DIG_DIR, "confermati", body["id"]))
     return {"i": i, "percorso": rel}
@@ -3183,9 +3436,9 @@ def copia_avvia(auto=False):
             CP.scrivi_config(dest, CONFIG.leggi())
             e.update(r, ok=True, errore="", ultima_ok=time.time())
         except CP.Fermata:
-            e.update(ok=False, errore="fermata")
+            e.update(ok=False, errore="fermata", lento=COPIA.get("lento", False), piena=COPIA.get("piena", 0))
         except Exception as x:
-            e.update(ok=False, errore=str(x))
+            e.update(ok=False, errore=str(x), lento=COPIA.get("lento", False), piena=COPIA.get("piena", 0))
         print("copia di sicurezza:", "ok" if e.get("ok") else e.get("errore"), flush=True)
         _copia_esito_salva(e)
         COPIA.update(attivo=False, fase="")
@@ -3524,6 +3777,9 @@ class H(BaseHTTPRequestHandler):
                                   extra={"Content-Disposition": TEL.nome_scaricato(nome)})
             if u.path == "/":
                 return self._send(200, open(os.path.join(QUI, "app.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
+            m = re.fullmatch(r"/stili/(\w+)\.webp", u.path)                 # miniature degli stili (digitalizzatore)
+            if m and os.path.exists(os.path.join(QUI, "stili", m.group(1) + ".webp")):
+                return self._send(200, open(os.path.join(QUI, "stili", m.group(1) + ".webp"), "rb").read(), "image/webp", cache=True)
             m = re.fullmatch(r"/brand/([\w-]+\.(png|ico))", u.path)        # OpenHoop: logo e icone
             if m and os.path.exists(os.path.join(QUI, "brand", m.group(1))):
                 return self._send(200, open(os.path.join(QUI, "brand", m.group(1)), "rb").read(),
@@ -3574,6 +3830,7 @@ class H(BaseHTTPRequestHandler):
                                    for j in GRUPPO.get(VAR.get(i), [])],
                          fili=info_fili(i), kit=KIT,
                          raccolte=[n for n, l in RACCOLTE.items() if DATI[i][0] in l],
+                         creato=creato_con(DATI[i][0]), sfondo=SFONDI.get(DATI[i][0]),
                          diario=[e for e in DIARIO if e["percorso"] == DATI[i][0]])
                 return self._send(200, v)
             if u.path == "/api/fili":                              # tabella della marca + quelli che ho
@@ -3585,7 +3842,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/spesa":
                 return self._send(200, spesa([int(x) for x in p.get("ids", "").split(",") if x.isdigit()]))
             if u.path == "/api/raccolte":
-                return self._send(200, {n: len(l) for n, l in sorted(RACCOLTE.items())})
+                return self._send(200, {n: sum(1 for x in l if vivo(x)) for n, l in sorted(RACCOLTE.items())})
             if u.path == "/api/diario":
                 out = []
                 for e in sorted(DIARIO, key=lambda e: e.get("data", ""), reverse=True):
@@ -3606,7 +3863,8 @@ class H(BaseHTTPRequestHandler):
                 sc = max(0.3, min(3.0, float(p.get("scala", 100)) / 100))
                 cl = leggi_col(p.get("col"))
                 return self._send(200, anteprima(int(p["i"]), tel=p.get("tel") == "1", scala=sc, ric=p.get("ric") == "1",
-                                                 col=cl or None), "image/webp", cache=False if cl else "rev")
+                                                 col=cl or None, trasparente=p.get("trasp") == "1"),
+                                  "image/webp", cache=False if cl else "rev")
             if u.path == "/api/scala":
                 return self._send(200, valuta_scala(int(p["i"]), max(0.3, min(3.0, float(p.get("scala", 100)) / 100)),
                                                     ric=p.get("ric") == "1"))
@@ -3716,6 +3974,11 @@ class H(BaseHTTPRequestHandler):
                 if not os.path.exists(f_r):
                     raise ValueError("ricalcola la bozza per avere le zone")
                 return self._send(200, open(f_r, "rb").read(), "image/png")
+            m = re.fullmatch(r"/api/digit/conf/([0-9a-f]{6,20})/immagine", u.path)
+            if m and os.path.isdir(os.path.join(DIG_CONF, m.group(1))):    # immagine d'origine di un confermato
+                d = os.path.join(DIG_CONF, m.group(1))
+                f = next(x for x in os.listdir(d) if x.startswith("immagine."))
+                return self._send(200, open(os.path.join(d, f), "rb").read(), "image/" + f.rsplit(".", 1)[1].replace("jpg", "jpeg"))
             m = re.fullmatch(r"/api/digit/([0-9a-f]+)/immagine", u.path)
             if m:
                 d = _bozza_dir(m.group(1))
@@ -3806,12 +4069,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, imp_prendi_colori(body))
             if self.path == "/api/colori/personalizza":
                 return self._send(200, colori_personalizza(body))
+            if self.path == "/api/sfondo":                          # sfondo scelto nella scheda di un disegno
+                return self._send(200, sfondo_disegno(body))
             if self.path == "/api/colori/scegli":
                 return self._send(200, colori_scegli(body))
             if self.path in ("/api/digit/rifai", "/api/digit/scarta", "/api/digit/salva", "/api/digit/conferma", "/api/digit/ai",
-                             "/api/digit/idoneita"):
+                             "/api/digit/idoneita", "/api/digit/riapri"):
                 fn = {"rifai": digit_rifai, "scarta": digit_scarta, "salva": digit_salva, "conferma": digit_conferma, "ai": digit_ai,
-                      "idoneita": digit_idoneita}
+                      "idoneita": digit_idoneita, "riapri": digit_riapri}
                 return self._send(200, fn[self.path.rsplit("/", 1)[1]](body))
             if self.path == "/api/componi/adatta":
                 return self._send(200, adatta_in_cornice(body))

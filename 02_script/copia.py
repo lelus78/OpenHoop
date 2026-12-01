@@ -95,12 +95,68 @@ def _uguale(a, b):
     return d <= 2 or abs(d - 3600) <= 2
 
 
-def _copia_molti(lavori, stato, ferma):
+def di_rete(p):
+    """True se p è una cartella di rete (\\\\nas\\cartella o lettera di unità collegata a una cartella di rete)."""
+    p = os.path.abspath(p)
+    if p.startswith("\\\\") or p.startswith("//"):
+        return True
+    if os.name == "nt":
+        try:
+            import ctypes
+            return ctypes.windll.kernel32.GetDriveTypeW(os.path.splitdrive(p)[0] + "\\") == 4   # DRIVE_REMOTE
+        except Exception:
+            return False
+    return False
+
+
+class Lentezza:
+    """Si accorge del NAS Samba che rallenta nelle cartelle con moltissimi file: con «case sensitive» automatico
+    Samba, a ogni file nuovo, rilegge tutta la cartella per cercare lo stesso nome con maiuscole diverse; con
+    100.000 file si scende a pochi file al secondo mentre i dischi restano fermi. Segno: pochi file al secondo e
+    pochi MB al secondo (non è la rete né la grandezza dei file), per due misure di fila, oppure un quarto della
+    velocità migliore vista in questa copia."""
+    FINESTRA = 30.0
+
+    def __init__(self):
+        self.acc, self.migliore, self.di_fila, self.lento = [0, 0, 0.0], 0.0, 0, False
+
+    def misura(self, nfile, byte, secondi):
+        a = self.acc
+        a[0] += nfile
+        a[1] += byte
+        a[2] += secondi
+        if a[2] < self.FINESTRA:
+            return self.lento
+        fs, mbs = a[0] / a[2], a[1] / 2**20 / a[2]
+        self.acc = [0, 0, 0.0]
+        self.migliore = max(self.migliore, fs)
+        piano = mbs < 2 and (fs < 8 or fs < self.migliore / 4)
+        self.di_fila = self.di_fila + 1 if piano else 0
+        if self.di_fila >= 2:
+            self.lento = True
+        return self.lento
+
+
+def _piu_piena(rels):
+    """Quanti file ha la cartella che ne ha di più (fra i percorsi relativi dati)."""
+    n = {}
+    for r in rels:
+        d = os.path.dirname(r)
+        n[d] = n.get(d, 0) + 1
+    return max(n.values(), default=0)
+
+
+PIENA = 20000                                           # da quanti file in una cartella può pesare su Samba
+
+
+def _copia_molti(lavori, stato, ferma, sorveglia=False):
     """lavori: [(rel, src, dst, byte, prima)]; prima() si fa prima della copia (es. mettere da parte), o None.
     Copia diretta senza file temporaneo: un file interrotto a metà ha misura e data diverse e la volta dopo si
-    ricopia. copy2 copia anche la data, così la volta dopo risulta uguale."""
+    ricopia. copy2 copia anche la data, così la volta dopo risulta uguale.
+    sorveglia: cartella di rete con cartelle piene: se la copia crolla si segna «lento» (consiglio per Samba)."""
     fatte, lock = set(), threading.Lock()
-    tot = {"fatti": 0, "byte": 0, "errori": 0, "esempi": []}
+    tot = {"fatti": 0, "byte": 0, "errori": 0, "esempi": [], "lento": False}
+    lentezza = Lentezza() if sorveglia else None
 
     def uno(lav):
         rel, src, dst, b, prima = lav
@@ -144,6 +200,10 @@ def _copia_molti(lavori, stato, ferma):
                 reg.errori()
             else:
                 reg.misura(len(blocco), sum(x[3] for x in blocco), time.time() - t0)
+            if lentezza and not tot["lento"] and \
+                    lentezza.misura(len(blocco), sum(x[3] for x in blocco), time.time() - t0):
+                tot["lento"] = True
+                _avanza(stato, lento=True)
             _avanza(stato, paralleli=reg.n)
     if ferma and ferma.is_set():
         raise Fermata()
@@ -262,7 +322,7 @@ def fai_copia(archivio, dest, cosa="tutto", stato=None, ferma=None, info=None):
     avviso = controlla_destinazione(archivio, dest)
     base = cartella_copia(dest)
     radice = os.path.join(base, SOTTO)
-    _avanza(stato, fase="conto", fatti=0, totale=0, byte_fatti=0, byte_totale=0, msg="")
+    _avanza(stato, fase="conto", fatti=0, totale=0, byte_fatti=0, byte_totale=0, msg="", lento=False, piena=0)
     src = _elenco(archivio, cosa, ferma)
     if len(src) < 2:
         raise ValueError("l'archivio sembra vuoto o non raggiungibile: non tocco la copia")
@@ -279,8 +339,10 @@ def fai_copia(archivio, dest, cosa="tutto", stato=None, ferma=None, info=None):
         raise ValueError(f"spazio insufficiente: servono {serve / 2**30:.1f} GB, liberi {libero / 2**30:.1f} GB")
     tot_b = sum(src[r][0] for r in da_copiare)
     _avanza(stato, fase="copio", totale=len(da_copiare), byte_totale=tot_b)
+    piena = _piu_piena(src)
+    _avanza(stato, piena=piena)
     t = _copia_molti([(r, os.path.join(archivio, r), os.path.join(radice, r), src[r][0], None) for r in da_copiare],
-                     stato, ferma)
+                     stato, ferma, sorveglia=piena >= PIENA and di_rete(dest))
     errori, esempi, fatti, fatti_b = t["errori"], t["esempi"], t["fatti"], t["byte"]
     # file che non ci sono più nell'archivio: da parte per 30 giorni, non cancellati
     giorno = time.strftime("%Y-%m-%d")
@@ -293,7 +355,7 @@ def fai_copia(archivio, dest, cosa="tutto", stato=None, ferma=None, info=None):
     _pulisci_tolti(base)
     riassunto = {"copiati": fatti - errori, "byte": fatti_b, "file": len(src), "byte_totali": sum(v[0] for v in src.values()),
                  "tolti": len(via), "errori": errori, "esempi": esempi, "durata": round(time.time() - t0), "avviso": avviso,
-                 "paralleli": t.get("paralleli")}
+                 "paralleli": t.get("paralleli"), "lento": t.get("lento", False), "piena": piena}
     meta = dict(info or {}, quando=time.time(), cosa=cosa, archivio=os.path.abspath(archivio), file=len(src),
                 byte=riassunto["byte_totali"])
     with open(os.path.join(base, "copia.json" + TMP), "w", encoding="utf-8") as fh:
