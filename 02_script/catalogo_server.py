@@ -1008,14 +1008,22 @@ def scrivi_formato(pat, f, formato=None):
         pat.translate(-dx, -dy)
 
 
-def trasforma(i, ruota_auto, specchia, scala, ric=True):
+def va_ruotato(w, h, ruota_auto, tel=None):
+    """Girare di 90°? Sì se nel telaio scelto (tel, dalla scheda) o, senza, nel più piccolo in cui entra,
+    il disegno entra solo girato."""
+    if not ruota_auto:
+        return False
+    k = tel if tel is not None and 0 <= tel < len(TELAI) else telaio_min(w, h)
+    return k >= 0 and sta(w, h, TELAI[k]) == 1
+
+
+def trasforma(i, ruota_auto, specchia, scala, ric=True, tel=None):
     """Legge il PES e applica: rotazione di 90° se entra nel telaio solo girato, specchio, scala (0.8-1.2).
     Restituisce i byte del file nuovo nel formato della macchina, oppure None se non serve cambiare niente (si
     copia l'originale: solo PES)."""
     d = DATI[i]
     w, h = d[2] * scala, d[3] * scala
-    k = telaio_min(w, h)
-    ruota = ruota_auto and k >= 0 and sta(w, h, TELAI[k]) == 1      # nel telaio più piccolo entra solo girato
+    ruota = va_ruotato(w, h, ruota_auto, tel)
     # i PES originali si copiano così come sono; quelli CONVERTITI dal riordino (da .jef, .sew…) sono
     # centrati in 0,0 e la macchina li taglierebbe: si riscrivono sempre con l'angolo in 0,0
     if not (ruota or specchia or abs(scala - 1) > 1e-3) and d[6] == ".pes" and FORMATO == ".pes":
@@ -1051,13 +1059,14 @@ def esporta(body):
     scala_g = max(0.5, min(2.0, float(body.get("scala", 100)) / 100))   # oltre ±10% si ricalcolano i punti
     per_dis = {int(k): max(0.3, min(3.0, float(v) / 100)) for k, v in (body.get("scale") or {}).items()}  # scelta nel dettaglio
     noric = {int(x) for x in body.get("noric", [])}                     # disegni per cui si vuole la scala semplice
+    tel_dis = {int(k): int(v) for k, v in (body.get("telai") or {}).items()}   # telaio scelto nella scheda
     root = body.get("dest", "")
     if not ids or not re.match(r"^[A-Z]:\\$", root) or not _dest_ok(root):
         raise ValueError("destinazione non valida")
     radice = bool(body.get("radice"))                       # per la macchina: file direttamente nella chiavetta
     cart = root if radice else os.path.join(root, pulisci(body.get("cartella") or time.strftime("Ricami %Y-%m-%d")))
     os.makedirs(cart, exist_ok=True)
-    copiati, fuori = 0, []
+    copiati, fuori, fatti = 0, [], []
     for i in ids:
         d = DATI[i]
         sub = os.path.join(cart, pulisci(d[1])) if body.get("per_tema") and not radice else cart
@@ -1069,7 +1078,7 @@ def esporta(body):
             dest = f"{b} ({n}){e}"
             n += 1
         scala = per_dis.get(i, scala_g)
-        nuovo = trasforma(i, ruota_auto, specchia, scala, ric=i not in noric)
+        nuovo = trasforma(i, ruota_auto, specchia, scala, ric=i not in noric, tel=tel_dis.get(i))
         if nuovo is None:
             shutil.copy2(os.path.join(OUT, d[0]), dest)
         else:
@@ -1079,10 +1088,13 @@ def esporta(body):
         w, h = d[2] * scala, d[3] * scala
         if telaio_min(w, h) < 0:
             fuori.append(NOMI[i])
+        if len(fatti) < 50:
+            fatti.append({"i": i, "file": dest, "w": round(w, 1), "h": round(h, 1),
+                          "ruotato": va_ruotato(w, h, ruota_auto, tel_dis.get(i))})
     if body.get("scheda") and not radice:
         with open(os.path.join(cart, "Scheda ricami.html"), "w", encoding="utf-8") as fh:
             fh.write(scheda_html(ids))
-    return {"copiati": copiati, "cartella": cart, "fuori_telaio": fuori}
+    return {"copiati": copiati, "cartella": cart, "fuori_telaio": fuori, "file": fatti, "formato": FORMATO}
 
 
 # ---------------- patch: bordo da toppa attorno al disegno (patch.py) ----------------
@@ -4036,7 +4048,7 @@ class H(BaseHTTPRequestHandler):
                     if AUTORE[n_]:
                         aut[AUTORE[n_]] = aut.get(AUTORE[n_], 0) + 1
                 return self._send(200, {"tot": len(DATI) - len(TOLTI), "temi": temi, "autori": aut, "telaio": TELAI[-1], "telai": TELAI,
-                                        "conta_telai": conta_telai(),
+                                        "conta_telai": conta_telai(), "formato": FORMATO,
                                         "clip": EMB is not None, "clip_n": _n_emb})
             if u.path == "/api/cerca":
                 r = cerca(p)

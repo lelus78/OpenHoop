@@ -204,6 +204,19 @@ main { min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .det .telaio { background: var(--sfondo-ricamo, repeating-linear-gradient(45deg, #f7f6f1, #f7f6f1 7px, #efede5 7px, #efede5 14px)); }
 .telaio img { position: absolute; }
 .telaio .lab { position: absolute; top: -26px; left: 0; font-size: .75rem; font-weight: 700; color: var(--accent); }
+.telaio.no { border-color: var(--danger); }
+.eriep { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 12px 14px; margin-bottom: 6px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.eriep img { grid-row: 1 / span 4; width: 96px; height: 96px; object-fit: contain; border-radius: 8px; background: var(--sfondo-ricamo, var(--surface)); }
+.eriep span { color: var(--muted); font-size: .82rem; } .eriep b { font-weight: 600; overflow-wrap: anywhere; }
+.eriep .stato-tel { position: static; transform: none; font-size: .78rem; padding: 1px 9px 1px 6px; align-self: center; }
+.eriep .riga { display: contents; } .eriep .riga > span { grid-column: 2; display: flex; gap: 10px; align-items: baseline; }
+.eriep .riga > span b { color: var(--ink); font-size: .92rem; }
+.telaio.no .lab { color: var(--danger); }
+.stato-tel { position: absolute; bottom: -34px; left: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 4px 12px 4px 9px; border-radius: 999px; font-size: .85rem; font-weight: 700; background: var(--surface); border: 1.5px solid currentColor; }
+.stato-tel .i { width: 16px; height: 16px; }
+.stato-tel.ok { color: var(--ok); } .stato-tel.giro { color: var(--amber); } .stato-tel.no { color: var(--danger); }
 .det .side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
 .det .meta { padding: 16px 20px 12px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--line); }
 .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -399,9 +412,17 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .dest small { color: var(--muted); }
 
 /* zoom a schermo intero */
-#zoom { position: fixed; inset: 0; z-index: 40; background: #0c0f0e; overflow: hidden; cursor: grab; }
+#zoom { position: fixed; inset: 0; z-index: 40; background: #0c0f0e; overflow: hidden; cursor: grab;  touch-action: none; }
+@media (max-width: 640px) {
+  #zoom .bar { left: 10px; right: 10px; top: calc(10px + env(safe-area-inset-top, 0px)); flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  #zoom .bar .btn { padding: 7px 10px; font-size: .82rem; }
+  #zoom .bar ~ .tip { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100% - 24px); text-align: center; }
+  #zoom .righello { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
 #zoom img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; background: var(--sfondo-ricamo, transparent); }
 #zoom .bar { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; display: flex; gap: 8px; z-index: 2; }
+#zoom .tip.solo-dita { display: none; }
+@media (pointer: coarse) { #zoom .tip.solo-mouse { display: none; } #zoom .tip.solo-dita { display: block; } }
 #zoom .tip { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: #b9c2bd; font-size: .8rem; background: #0008; padding: 4px 12px; border-radius: 10px; }
 
 /* messaggi */
@@ -618,7 +639,27 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .dig .vimg { cursor: grab; touch-action: none; }
 .dig .vimg.trascina { cursor: grabbing; }
 .dig .vimg.escludi #digZoom { cursor: crosshair; }
-#digZoom { position: relative; display: inline-block; line-height: 0; transform-origin: 0 0; will-change: transform; }
+#digZoom, #digZoomB { max-width: 100%; position: relative; display: inline-block; line-height: 0; transform-origin: 0 0; will-change: transform; }
+.dig .vimg .pane { position: relative; flex: 1; align-self: stretch; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.dig .vimg .plab { display: none; position: absolute; top: 6px; left: 8px; z-index: 3; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--muted);
+  font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; box-shadow: var(--shadow); pointer-events: none; }
+.dig .vimg.cfr { gap: 10px; }
+.dig .vimg.cfr img { max-width: none; max-height: none; }
+.dig .vimg.cfr .plab { display: block; }
+.dig .vimg.cfr .pane + .pane { border-left: 1px dashed var(--line); padding-left: 10px; }
+.dig .vimg .scambia { display: none; position: absolute; top: 8px; right: 8px; z-index: 4; }
+@media (max-width: 900px) { .dig .vimg.cfr .pane.dietro { display: none; } .dig .vimg.cfr .pane + .pane { border: 0; padding: 0; }
+  .dig .vimg.cfr .scambia:not([hidden]) { display: inline-flex; } }
+.dig .vfili .fili { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.dig .vtabs .dseg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.dig .vfili { padding: 12px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.dig .vfili:has(#digFili:empty) { display: none; }
+.dig details.avanzate { border-top: 1px dashed var(--line); padding-top: 8px; }
+.dig details.avanzate summary { cursor: pointer; font-weight: 700; font-size: .85rem; list-style-position: inside; }
+.dig details.avanzate summary .hint { font-weight: 400; }
+.dig details.avanzate[open] summary { margin-bottom: 8px; }
+.dig .azhint { margin: -2px 0 0; font-size: .75rem; color: var(--muted); line-height: 1.4; }
+.dig .azhint:empty { display: none; }
 .dig .vimg img { max-width: 100%; max-height: calc(min(66vh, 760px) - 20px); width: auto; height: auto; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
 #digSegni { position: absolute; inset: 0; pointer-events: none; }
 #digLeg { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 60%; padding: 6px 10px; border-radius: 10px; background: var(--surface); color: var(--ink); opacity: .95; font-size: 12px; z-index: 3; }
@@ -788,6 +829,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></symbol>
   <symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.5 9"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
@@ -1106,7 +1148,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         <div id="digPieno" hidden style="display:contents">
           <div class="vtabs" id="digTabs">
             <div class="dseg" id="digViste">
-              <button data-v="ricamo" class="on">Ricamo</button><button data-v="sim">Simulazione</button><button data-v="immagine">Originale</button><button data-v="analisi">Analisi</button>
+              <button data-v="immagine">Originale</button><button data-v="ricamo" class="on">Ricamo</button><button data-v="sim">Simulazione</button><button data-v="cfr" title="Originale e ricamo uno accanto all'altro, stesso zoom">Affiancati</button><button data-v="analisi">Analisi</button>
             </div>
             <span style="flex:1"></span>
             <button class="btn" id="digZone" title="Clic su una zona dell'originale: ricamarla o no, che punto usare, direzione e densità, cos'è (etichetta)"><svg class="i"><use href="#i-edit"/></svg>Modifica zone</button>
@@ -1118,7 +1160,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
             <button class="btn mini" id="digZannulla">Annulla le modifiche</button>
             <button class="btn mini pri" id="digZapplica">Ricalcola</button>
           </div>
-          <div class="vimg" id="digVimg"><div id="digZoom"><img id="digImg" alt="Anteprima" draggable="false"><canvas id="digSel" hidden></canvas><div id="digSegni"></div></div>
+          <div class="vimg" id="digVimg">
+            <div class="pane" id="digPaneA"><span class="plab">Originale</span><div id="digZoom"><img id="digImg" alt="Anteprima" draggable="false"><canvas id="digSel" hidden></canvas><div id="digSegni"></div></div></div>
+            <div class="pane" id="digPaneB" hidden><span class="plab">Ricamo</span><div id="digZoomB"><img id="digImgB" alt="Ricamo" draggable="false"></div></div>
+            <button class="btn mini scambia" id="digScambia" hidden><svg class="i"><use href="#i-rotate"/></svg><span>Mostra il ricamo</span></button>
             <span class="zoomhint">rotellina: zoom · trascina: sposta · doppio clic: intero</span>
             <div class="simbox" id="simBox" hidden><canvas id="simTela"></canvas><canvas id="simSopra"></canvas></div>
             <span class="qual" id="digAttesa" hidden>Calcolo…</span></div>
@@ -1137,6 +1182,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
             </div>
             <div id="simLeg" class="simleg" hidden></div>
             <div id="simAvvisi"></div>
+          </div>
+          <div class="vfili" id="digFiliBox">
+            <div class="sezione">Fili <span class="hint" style="text-transform:none;letter-spacing:0">· clic su un filo per cambiarlo · <b>⊘</b> per non ricamare quel colore (resta la stoffa)</span></div>
+            <div class="fili" id="digFili"></div>
+            <div class="filiscelta" id="digScelta" hidden></div>
           </div>
         </div>
       </div>
@@ -1164,10 +1214,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
               <button data-v="normale" title="Stoffe chiare: riempimento normale">chiara</button><button data-v="fitta" title="Stoffe colorate o scure: punti più fitti e sottofondo più pieno, la stoffa non si vede tra i fili">colorata / scura</button>
             </div>
           </div>
+          <details class="avanzate" id="digAvz">
+            <summary><span>Avanzate</span> <span class="hint" id="digAvzRiass"></span></summary>
           <div class="opz">
             <label class="field" title="Sotto la misura consigliata: dettagli piccoli ingranditi, ciglia e trattini corti tolti, punte sottili spianate, meno colori">Semplifica<select id="digSemp"><option value="auto">automatica</option><option value="si">sì</option><option value="no">no</option></select></label>
             <label class="field" title="Ricamo pulito: per spostarsi l'ago non passa sopra il riempimento già fatto (qualche taglio in più). Meno tagli: l'ago passa anche sopra e si vede qualche filo di spostamento">Tagli<select id="digTagli"><option value="pulito">ricamo pulito</option><option value="pochi">meno tagli</option></select></label>
           </div>
+          </details>
           <div class="opz" id="digRw" hidden>
             <label class="field" title="Redwork: un filo solo. Il rosso è il classico, il blu si chiama «bluework»">Filo<select id="digRwCol"><option value="rosso">rosso</option><option value="blu">blu</option><option value="nero">nero</option><option value="marrone">marrone</option><option value="verde">verde</option></select></label>
             <label class="field" title="Sottile: punto filza singolo, come i redwork in commercio. Marcata: filza tripla, linea più spessa">Linea<select id="digRwPas"><option value="1">sottile</option><option value="3">marcata</option></select></label>
@@ -1175,23 +1228,21 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
           </div>
           <div class="croce-idon" id="digCroce" hidden></div>
           <button class="btn" id="digRifai">Ricalcola</button>
-        </div>
-        <div class="blocco">
-          <div class="sezione">Fili <span class="hint" style="text-transform:none;letter-spacing:0">· clic sul nome per cambiare il filo · <b>⊘</b> per non ricamare quel colore (resta la stoffa)</span></div>
-          <div class="fili" id="digFili"></div>
-          <div class="filiscelta" id="digScelta" hidden></div>
+          <p class="azhint" id="digRifaiHint"></p>
         </div>
         <div class="blocco">
           <div class="sezione">Prova in macchina</div>
           <div class="btn-row"><select id="digDest" style="flex:1;min-width:0"></select><input type="text" id="digCart" value="Digitalizzati" style="width:110px" title="Cartella"></div>
           <label class="check"><input type="checkbox" id="digRadice"><span>Nella chiavetta, senza cartella</span></label>
           <button class="btn" id="digSalva"><svg class="i"><use href="#i-down"/></svg>Salva il file</button>
+          <p class="azhint">Solo il file, per provarlo in macchina. La prova resta qui in attesa e puoi ancora cambiarla.</p>
         </div>
         <div class="blocco">
           <div class="btn-row">
             <button class="btn pri" id="digConferma" style="flex:1"><svg class="i"><use href="#i-check"/></svg>Metti in libreria</button>
             <button class="btn" id="digScarta" title="Elimina questa prova"><svg class="i"><use href="#i-trash"/></svg>Scarta</button>
           </div>
+          <p class="azhint">Quando ti piace: diventa un disegno della libreria, da esportare come gli altri.</p>
           <div id="digMsg"></div>
         </div>
       </div>
@@ -1272,6 +1323,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       </div>
       <div class="acts">
         <button class="btn pri grow" id="dSel"><svg class="i"><use href="#i-check"/></svg><span>Seleziona</span></button>
+        <button class="btn solo-pc" id="dEsporta" title="Copia questo disegno nella chiavetta o in una cartella, nel formato della tua macchina"><svg class="i"><use href="#i-down"/></svg><span>Esporta</span></button>
         <button class="btn solo-tel" id="dScarica" title="Scarica sul telefono il file per la macchina"><svg class="i"><use href="#i-down"/></svg><span>Scarica</span></button>
         <button class="btn ico" id="dPref" title="Preferito"><svg class="i"><use href="#i-star"/></svg></button>
         <button class="btn ico" id="dRic" title="Già ricamato"><svg class="i"><use href="#i-checkc"/></svg></button>
@@ -1362,20 +1414,21 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
 <!-- esporta -->
 <div class="modal" id="mExp" hidden><div class="dlg" style="max-width:620px">
-  <header><h3>Esporta <span id="eN"></span> ricami</h3><button class="btn ico ghost" data-chiudi="mExp"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <header><h3><span id="eTitTanti">Esporta <span id="eN"></span> ricami</span><span id="eTitUno" hidden>Esporta questo disegno</span></h3><button class="btn ico ghost" data-chiudi="mExp"><svg class="i"><use href="#i-x"/></svg></button></header>
   <div class="body">
+    <div class="eriep" id="eRiep" hidden></div>
     <div class="sezione">Dove</div>
     <div id="eDest" style="display:flex;flex-direction:column;gap:6px"></div>
     <label class="check"><input type="checkbox" id="eRadice"><span>Pronti per la macchina<br><span class="hint">File direttamente nella chiavetta, senza cartelle.</span></span></label>
     <div id="eOpz" style="display:flex;flex-direction:column;gap:10px">
       <label class="field">Nome della cartella<input type="text" id="eCart"></label>
       <label class="check"><input type="checkbox" id="eScheda" checked><span>Scheda stampabile<br><span class="hint">Anteprime, misure, fili nell'ordine e tempo di ricamo.</span></span></label>
-      <label class="check"><input type="checkbox" id="eTema"><span>Una sottocartella per tema</span></label>
+      <label class="check" id="eTemaBox"><input type="checkbox" id="eTema"><span>Una sottocartella per tema</span></label>
     </div>
     <div class="sezione" style="margin-top:4px">Modifiche al disegno</div>
-    <label class="check"><input type="checkbox" id="eRuota" checked><span>Ruota di 90° quelli che nel telaio più piccolo entrano solo girati</span></label>
+    <label class="check" id="eRuotaBox"><input type="checkbox" id="eRuota" checked><span>Ruota di 90° quelli che nel telaio più piccolo entrano solo girati</span></label>
     <label class="check"><input type="checkbox" id="eSpecchia"><span>Specchia<br><span class="hint">Per la coppia destra/sinistra o per ricamare sul rovescio.</span></span></label>
-    <label class="field">Dimensione <span class="hint">50–200%. Oltre ±10% i punti vengono ricalcolati (ridimensionamento intelligente), tranne per i disegni dove l'hai spento.</span>
+    <label class="field" id="eScalaBox">Dimensione <span class="hint">50–200%. Oltre ±10% i punti vengono ricalcolati (ridimensionamento intelligente), tranne per i disegni dove l'hai spento.</span>
       <input type="number" id="eScala" value="100" min="50" max="200" step="5" style="width:110px"></label>
     <div id="eMsg"></div>
   </div>
@@ -1456,7 +1509,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 <div id="zoom" hidden><img id="zImg" alt="" draggable="false">
   <div class="bar"><button class="btn" id="zFit">Adatta</button><button class="btn" id="zReale"><svg class="i"><use href="#i-ruler"/></svg>Misura reale</button><button class="btn ico" id="zCalib" title="Calibra lo schermo"><svg class="i"><use href="#i-spark"/></svg></button><button class="btn" id="zChiudi"><svg class="i"><use href="#i-x"/></svg>Chiudi</button></div>
   <div class="righello" id="zRig"></div>
-  <div class="tip">Rotella per ingrandire · trascina per spostare · doppio clic per adattare · Esc per chiudere</div>
+  <div class="tip solo-mouse">Rotella per ingrandire · trascina per spostare · doppio clic per adattare · Esc per chiudere</div>
+  <div class="tip solo-dita">Due dita per ingrandire · un dito per spostare · doppio tocco per adattare</div>
 </div>
 <div class="modal" id="mCalib" hidden style="z-index:50"><div class="dlg" style="max-width:640px">
   <header><h3>Calibra lo schermo</h3></header>
@@ -2085,21 +2139,26 @@ function mostraVista() {
   if (!vistaTel) { $("dTelSel").hidden = true; return; }
   const f = cur.scala / 100, W = +(cur.w * f).toFixed(1), Hh = +(cur.h * f).toFixed(1);
   $("dTelSel").hidden = false;
-  $("dTelSel").innerHTML = INFO.telai.map((t, k) => `<option value="${k}">${fT(t)}</option>`).join("");
+  $("dTelSel").innerHTML = INFO.telai.map((tl, k) => `<option value="${k}">${fT(tl)} · ${t(["Entra", "Entra ruotato di 90°", "Non entra"][staTel(W, Hh, tl)])}</option>`).join("");
   if (cur.telVista == null) cur.telVista = cur.tel >= 0 ? cur.tel : INFO.telai.length - 1;
   $("dTelSel").value = cur.telVista;
-  let [tw, th] = INFO.telai[cur.telVista];
-  const dritto = W <= tw && Hh <= th, girato = Hh <= tw && W <= th;
-  if (!dritto && (girato || (W > Hh) !== (tw > th))) [tw, th] = [th, tw];    // il disegno entra solo girato: giro il telaio
+  // il telaio resta com'è sulla macchina; se il disegno entra solo girato si gira il DISEGNO (come nel file esportato)
+  const [tw, th] = INFO.telai[cur.telVista].map(Number);
+  const st = staTel(W, Hh, INFO.telai[cur.telVista]);
+  const gira = st === 1 || (st === 2 && (W > Hh) !== (tw > th));
   const k = Math.min(cv.clientWidth * 0.9 / tw, (cv.clientHeight - 40) * 0.9 / th);
-  const t = document.createElement("div");
-  t.className = "telaio"; t.style.width = tw * k + "px"; t.style.height = th * k + "px";
+  const el = document.createElement("div");
+  el.className = "telaio" + (st === 2 ? " no" : "");
+  el.style.width = tw * k + "px"; el.style.height = th * k + "px";
   const s = Math.max(W, Hh) * k / 0.88;
-  const entraQui = W <= tw && Hh <= th;
-  t.style.borderColor = entraQui ? "" : "var(--danger)";
-  t.innerHTML = `<span class="lab" style="${entraQui ? "" : "color:var(--danger)"}">Telaio ${fMM(+tw, +th, 0)} · disegno ${fMM(+W, +Hh)}${cur.scala !== 100 ? ` (${cur.scala}%)` : ""}${entraQui ? "" : " · NON ENTRA"}</span><img src="${imgUrl(true)}" alt="" style="width:${s}px;height:${s}px">`;
-  cv.appendChild(t);
+  const stato = [["ok", "check", "Entra"], ["giro", "rotate", "Entra ruotato di 90°"], ["no", "x", "Non entra"]][st];
+  el.innerHTML = `<span class="lab">Telaio ${fMM(tw, th, 0)} · disegno ${fMM(+W, +Hh)}${cur.scala !== 100 ? ` (${cur.scala}%)` : ""}</span>
+    <span class="stato-tel ${stato[0]}">${ico(stato[1])}${t(stato[2])}</span>
+    <img src="${imgUrl(true)}" alt="" style="width:${s}px;height:${s}px${gira ? ";transform:rotate(90deg)" : ""}">`;
+  cv.appendChild(el);
 }
+// 0 = entra così, 1 = entra solo girato di 90° (l'esportazione lo gira), 2 = non entra (come sta() nel server)
+function staTel(w, h, tel) { const [a, b] = tel.map(Number); return w <= a && h <= b ? 0 : h <= a && w <= b ? 1 : 2; }
 $("vAnt").onclick = () => { vistaTel = vistaSim = false; mostraVista(); };
 $("vTel").onclick = () => { vistaTel = true; vistaSim = false; mostraVista(); };
 $("vSim").onclick = () => { vistaSim = true; mostraVista(); };
@@ -2110,20 +2169,45 @@ $("dCanvas").addEventListener("wheel", e => {
   const r = $("simTela").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   simZoom(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr);
 }, { passive: false });
-let trascDet = null;
+// un dito (o il mouse) sposta, due dita ingrandiscono, doppio tocco rivede tutto
+const DP = new Map();
+let trascDet = null, dTap = 0;
+const simFit = () => { SIM.mappa = null; simMisura(); simDisegna(SIM.i); };
 $("dCanvas").addEventListener("pointerdown", e => {
-  if (!vistaSim || !SIM.n || e.button !== 0) return;
-  trascDet = { x: e.clientX, y: e.clientY, ox: SIM.ox, oy: SIM.oy };
+  if (!vistaSim || !SIM.n || (e.pointerType === "mouse" && e.button !== 0) || e.target.closest("button, select, input")) return;
   $("dCanvas").setPointerCapture(e.pointerId); $("dCanvas").classList.add("trascina");
+  DP.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (DP.size === 1 && e.pointerType !== "mouse") { const ora = Date.now(); if (ora - dTap < 300) { simFit(); dTap = 0; } else dTap = ora; }
+  trascDet = DP.size === 1 ? { x: e.clientX, y: e.clientY } : null;
 });
 $("dCanvas").addEventListener("pointermove", e => {
-  if (!trascDet) return;
+  const prima = DP.get(e.pointerId); if (!prima) return;
   const dpr = window.devicePixelRatio || 1;
-  SIM.ox = trascDet.ox + (e.clientX - trascDet.x) * dpr; SIM.oy = trascDet.oy + (e.clientY - trascDet.y) * dpr; SIM.mappa = null;
+  if (DP.size >= 2) {
+    const [a0, b0] = [...DP.values()];
+    DP.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [a1, b1] = [...DP.values()], r = $("simTela").getBoundingClientRect();
+    const d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y) || 1, d1 = Math.hypot(a1.x - b1.x, a1.y - b1.y);
+    const m0x = (a0.x + b0.x) / 2, m0y = (a0.y + b0.y) / 2, m1x = (a1.x + b1.x) / 2, m1y = (a1.y + b1.y) / 2;
+    SIM.ox += (m1x - m0x) * dpr; SIM.oy += (m1y - m0y) * dpr;
+    simZoom(d1 / d0, (m1x - r.left) * dpr, (m1y - r.top) * dpr);
+    return;
+  }
+  DP.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!trascDet) return;
+  SIM.ox += (e.clientX - trascDet.x) * dpr; SIM.oy += (e.clientY - trascDet.y) * dpr; SIM.mappa = null;
+  trascDet = { x: e.clientX, y: e.clientY };
   cancelAnimationFrame(SIM.rafZ); SIM.rafZ = requestAnimationFrame(() => simDisegna(SIM.i));
 });
-$("dCanvas").addEventListener("pointerup", () => { trascDet = null; $("dCanvas").classList.remove("trascina"); });
-$("dCanvas").addEventListener("dblclick", () => { if (vistaSim && SIM.n) { SIM.mappa = null; simMisura(); simDisegna(SIM.i); } });
+function detSu(e) {
+  DP.delete(e.pointerId);
+  const p = [...DP.values()][0];
+  trascDet = DP.size === 1 ? { x: p.x, y: p.y } : null;           // dopo il pizzico si continua a trascinare
+  if (!DP.size) $("dCanvas").classList.remove("trascina");
+}
+$("dCanvas").addEventListener("pointerup", detSu);
+$("dCanvas").addEventListener("pointercancel", detSu);
+$("dCanvas").addEventListener("dblclick", () => { if (vistaSim && SIM.n) simFit(); });
 $("dTelSel").onchange = () => { cur.telVista = +$("dTelSel").value; mostraVista(); };
 $("dTabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -2539,9 +2623,30 @@ $("sCopia").onclick = () => {
 };
 
 // ---------------- esporta ----------------
-let destScelta = null;
-$("bEsporta").onclick = async () => {
-  $("eN").textContent = SEL.size;
+let destScelta = null, EXP_UNO = null;   // EXP_UNO = {i, nome, w, h, scala, tel}: esportazione dalla scheda
+function expModo(uno) {
+  EXP_UNO = uno;
+  $("eTitTanti").hidden = !!uno; $("eTitUno").hidden = !uno; $("eRiep").hidden = !uno;
+  // dalla scheda: misura = quella scelta in «Misura», rotazione = secondo il telaio scelto (riepilogo sopra)
+  ["eRuotaBox", "eScalaBox", "eTemaBox"].forEach(id => $(id).hidden = !!uno);
+}
+function expRiepilogo() {
+  const u = EXP_UNO; if (!u) return;
+  const tel = INFO.telai[u.tel], st = u.tel >= 0 ? staTel(u.w, u.h, tel) : 2;
+  const fmt = (INFO.formato || ".pes").slice(1).toUpperCase();
+  const nomeF = u.nome.replace(/\.[a-z0-9]+$/i, "") + "." + fmt.toLowerCase();
+  const dove = !destScelta ? "—" : $("eRadice").checked ? destScelta + nomeF : destScelta + ($("eCart").value.trim() || "Ricami") + "\\" + nomeF;
+  const stato = [["ok", "check", "Entra così"], ["giro", "rotate", "Ruotato di 90°"], ["no", "x", "Non entra"]][st];
+  const [fw, fh] = st === 1 ? [u.h, u.w] : [u.w, u.h];
+  $("eRiep").innerHTML = `<img src="${imgUrl(true)}" alt="">
+    <div class="riga"><span>${t("Formato")} <b>${fmt}</b></span></div>
+    <div class="riga"><span>${t("Misura finale")} <b>${fMM(fw, fh)}${u.scala !== 100 ? ` (${u.scala}%)` : ""}</b></span></div>
+    <div class="riga"><span>${t("Telaio")} <b>${tel ? fT(tel) : "—"}${$("eSpecchia").checked ? " · " + t("specchiato") : ""}</b><span class="stato-tel ${stato[0]}">${ico(stato[1])}${t(stato[2])}</span></span></div>
+    <div class="riga"><span>${t("Destinazione")} <b>${esc(dove)}</b></span></div>`;
+}
+["eCart", "eRadice", "eSpecchia"].forEach(id => $(id).addEventListener("input", expRiepilogo));
+async function expApri(n) {
+  $("eN").textContent = n;
   $("eCart").value = "Ricami " + new Date().toISOString().slice(0, 10);
   const nMis = [...SEL.keys()].filter(i => SCALE[i]).length;
   $("eMsg").innerHTML = nMis ? `<span class="hint">${nMis} disegn${nMis > 1 ? "i hanno" : "o ha"} una misura scelta nella scheda «Misura»: per ${nMis > 1 ? "loro" : "lui"} vale quella, non la dimensione qui sopra.</span>` : "";
@@ -2549,15 +2654,29 @@ $("bEsporta").onclick = async () => {
   destScelta = (ds.find(d => d.usb) || ds[0] || {}).root;
   $("eDest").innerHTML = ds.map(d => `<div class="dest ${d.root === destScelta ? "on" : ""}" data-r="${esc(d.root)}">
       ${ico(d.usb ? "down" : "folder")}<span class="t"><b>${esc(d.root)} ${esc(d.nome || "")}</b><br><small>${d.libero_gb.toLocaleString(LOC)} GB liberi</small></span>${d.usb ? `<span class="tag">USB</span>` : ""}</div>`).join("");
+  expRiepilogo();
   apri("mExp");
+}
+$("bEsporta").onclick = () => { expModo(null); expApri(SEL.size); };
+$("dEsporta").onclick = () => {
+  const f = cur.scala / 100;
+  expModo({ i: cur.i, nome: cur.nome, w: +(cur.w * f).toFixed(1), h: +(cur.h * f).toFixed(1), scala: cur.scala,
+            tel: cur.telVista != null ? cur.telVista : cur.tel });
+  $("eMsg").innerHTML = "";
+  expApri(1);
 };
-$("eDest").onclick = e => { const d = e.target.closest(".dest"); if (!d) return; destScelta = d.dataset.r; document.querySelectorAll(".dest").forEach(x => x.classList.toggle("on", x === d)); };
-$("eRadice").onchange = () => $("eOpz").hidden = $("eRadice").checked;
+$("eDest").onclick = e => { const d = e.target.closest(".dest"); if (!d) return; destScelta = d.dataset.r; document.querySelectorAll(".dest").forEach(x => x.classList.toggle("on", x === d)); expRiepilogo(); };
+$("eRadice").onchange = () => { $("eOpz").hidden = $("eRadice").checked; expRiepilogo(); };
 $("eVai").onclick = async () => {
   $("eMsg").innerHTML = `<span class="hint">Copio…</span>`;
   try {
-    const r = await api("/api/esporta", { ids: [...SEL.keys()], dest: destScelta, cartella: $("eCart").value, scheda: $("eScheda").checked, per_tema: $("eTema").checked, radice: $("eRadice").checked, ruota: $("eRuota").checked, specchia: $("eSpecchia").checked, scala: +$("eScala").value || 100, scale: Object.fromEntries([...SEL.keys()].filter(i => SCALE[i]).map(i => [i, SCALE[i]])), noric: [...SEL.keys()].filter(i => NORIC.has(i)) });
-    $("eMsg").innerHTML = `<div class="diario-voce" style="border-color:var(--ok)"><div><b>Copiati ${r.copiati} ricami</b><div class="hint">in ${esc(r.cartella)}</div>` +
+    const u = EXP_UNO, ids = u ? [u.i] : [...SEL.keys()];
+    const r = await api("/api/esporta", { ids, dest: destScelta, cartella: $("eCart").value, scheda: $("eScheda").checked, per_tema: !u && $("eTema").checked, radice: $("eRadice").checked,
+      ruota: u ? true : $("eRuota").checked, specchia: $("eSpecchia").checked, scala: u ? 100 : +$("eScala").value || 100,
+      scale: u ? (u.scala !== 100 ? { [u.i]: u.scala } : {}) : Object.fromEntries(ids.filter(i => SCALE[i]).map(i => [i, SCALE[i]])),
+      telai: u && u.tel >= 0 ? { [u.i]: u.tel } : {}, noric: ids.filter(i => NORIC.has(i)) });
+    const f0 = u && r.file && r.file[0];
+    $("eMsg").innerHTML = `<div class="diario-voce" style="border-color:var(--ok)"><div><b>${f0 ? t("Esportato") : `Copiati ${r.copiati} ricami`}</b><div class="hint">${f0 ? `${esc(f0.file)} · ${fMM(f0.ruotato ? f0.h : f0.w, f0.ruotato ? f0.w : f0.h)}${f0.ruotato ? " · " + t("ruotato di 90°") : ""}` : `in ${esc(r.cartella)}`}</div>` +
       (r.fuori_telaio.length ? `<div style="color:var(--danger);margin-top:4px">${r.fuori_telaio.length} non entrano in nessun telaio: ${esc(r.fuori_telaio.slice(0, 5).join(", "))}${r.fuori_telaio.length > 5 ? "…" : ""}</div>` : "") + `</div></div>`;
   } catch (err) { $("eMsg").innerHTML = `<span style="color:var(--danger)">Copia non riuscita: ${esc(err.message)}</span>`; }
 };
@@ -3044,7 +3163,7 @@ async function setSalva() {
   if (!d.telai.length) throw new Error("scrivi almeno un telaio, es. 100×100");
   return api("/api/setup", d);
 }
-$("setSalva").onclick = async () => { try { await setSalva(); if ($("setUnita").value !== (window.UNITA || "mm")) { location.hash = "impostazioni"; location.reload(); return; } setCarica(); $("setMsg").textContent = "Salvate. Il formato dei file vale dalla prossima esportazione."; } catch (e) { $("setMsg").textContent = e.message; } };
+$("setSalva").onclick = async () => { try { await setSalva(); INFO.formato = $("setFormato").value; if ($("setUnita").value !== (window.UNITA || "mm")) { location.hash = "impostazioni"; location.reload(); return; } setCarica(); $("setMsg").textContent = "Salvate. Il formato dei file vale dalla prossima esportazione."; } catch (e) { $("setMsg").textContent = e.message; } };
 async function setRiordina() {
   try {
     await setSalva();
@@ -3597,11 +3716,19 @@ function digMostra() {
   ["digSalva", "digConferma"].forEach(id => { if ($(id)) $(id).disabled = !!b.da_fare; });
   // zone e Aiuto AI lavorano sull'analisi a zone: lo stile «tratti» non la usa
   ["digZone", "digAI"].forEach(id => { if ($(id)) $(id).disabled = !!b.da_fare || b.stile === "tratti"; });
-  const sim = DIG.vista === "sim";
+  const sim = DIG.vista === "sim", cfr = DIG.vista === "cfr", v = `?v=${encodeURIComponent(b.data)}${DIG.ver}`;
   $("digZoom").hidden = sim; $("simBox").hidden = !sim; $("simCtl").hidden = !sim;
+  // «Affiancati»: originale a sinistra, ricamo a destra, stesso zoom (le due immagini hanno la stessa inquadratura);
+  // su schermo stretto se ne vede una alla volta, col pulsante per passare all'altra
+  $("digVimg").classList.toggle("cfr", cfr); $("digPaneB").hidden = !cfr; $("digScambia").hidden = !cfr;
+  cfrLato(cfr ? DIG.cfrLato || "A" : "A");
   digSegni(b);
   if (sim) { simMonta("dig"); simApri(`/api/digit/${b.id}/punti`, b.data + DIG.ver); }
-  else { simFerma(); $("digImg").src = `/api/digit/${b.id}/${DIG.vista === "immagine" ? "immagine" : DIG.vista + ".webp"}?v=${encodeURIComponent(b.data)}${DIG.ver}`; }
+  else {
+    simFerma();
+    $("digImg").src = `/api/digit/${b.id}/${DIG.vista === "immagine" || cfr ? "immagine" : DIG.vista + ".webp"}${v}`;
+    if (cfr) $("digImgB").src = `/api/digit/${b.id}/ricamo.webp${v}`;
+  }
   $("digNome").value = b.nome; $("digAlt2").value = b.alt_mm; $("digCol2").value = b.max_colori;
   $("digSemp").value = b.semplifica === true ? "si" : b.semplifica === false ? "no" : "auto";
   $("digTagli").value = b.pochi_tagli ? "pochi" : "pulito";
@@ -3710,6 +3837,28 @@ $("digScelta").onclick = async e => {
   catch (err) { toast("Non riuscito: " + err.message); }
   $("digAttesa").hidden = true;
 };
+// le due immagini con la STESSA misura sullo schermo (larghezza in % non basta: dipende dai pixel dell'immagine),
+// così lo stesso zoom inquadra lo stesso punto
+function cfrMisura() {
+  const on = DIG.vista === "cfr" && !$("digPaneB").hidden;
+  const a = $("digImg"), b = $("digImgB");
+  if (!on) { a.style.width = a.style.height = ""; return; }
+  const W = Math.max($("digPaneA").clientWidth, $("digPaneB").clientWidth) - 8, H = $("digVimg").clientHeight - 24;
+  const nw = a.naturalWidth || b.naturalWidth, nh = a.naturalHeight || b.naturalHeight;
+  if (!nw || W <= 0) return;
+  const k = Math.min(W / nw, H / nh);
+  [a, b].forEach(im => { im.style.width = nw * k + "px"; im.style.height = nh * k + "px"; });
+}
+$("digImg").addEventListener("load", cfrMisura); $("digImgB").addEventListener("load", cfrMisura);
+window.addEventListener("resize", cfrMisura);
+function cfrLato(l) {
+  DIG.cfrLato = l;
+  $("digPaneA").classList.toggle("dietro", l === "B"); $("digPaneB").classList.toggle("dietro", l === "A");
+  cfrMisura();
+  $("digScambia").querySelector("span").textContent = t(l === "A" ? "Mostra il ricamo" : "Mostra l'originale");
+}
+$("digScambia").onclick = e => { e.stopPropagation(); cfrLato(DIG.cfrLato === "B" ? "A" : "B"); };
+$("digScambia").addEventListener("pointerdown", e => e.stopPropagation());
 $("digViste").onclick = e => { const b = e.target.closest("button[data-v]"); if (!b) return; DIG.vista = b.dataset.v; if (DIG.vista !== "immagine") DIG.zone = false; izReset(); digMostra(); };
 $("digDens").onclick = e => { const b = e.target.closest("button[data-v]"); if (!b) return; document.querySelectorAll("#digDens button").forEach(x => x.classList.toggle("on", x === b)); digCambiate(); };
 // il pulsante «Ricalcola» si accende quando un'impostazione è diversa da quella della prova
@@ -3726,6 +3875,10 @@ function digCambiate() {
   $("digRw").hidden = $("digStile").value !== "redwork";
   $("digRifai").classList.toggle("pri", diverso || !!b.da_fare);
   $("digRifai").textContent = b.da_fare ? t("Digitalizza") : diverso ? t("Ricalcola con queste impostazioni") : t("Ricalcola");
+  $("digRifaiHint").textContent = b.da_fare ? t("Calcola i punti dall'immagine con stile, misura, colori e stoffa scelti qui sopra.")
+    : diverso ? t("Hai cambiato qualcosa: i punti si rifanno solo quando premi qui.") : "";
+  const sel = id => $(id).options[$(id).selectedIndex].text;
+  $("digAvzRiass").textContent = `· ${t("semplifica")}: ${sel("digSemp")} · ${t("tagli")}: ${sel("digTagli")}`;
 }
 ["digAlt2", "digCol2", "digStile", "digSemp", "digTagli", "digRwCol", "digRwPas", "digRwStacc"].forEach(id => $(id).addEventListener("input", digCambiate));
 // punto croce: scala «quanto il disegno si presta» (0-100 %) alla misura scritta, appena si sceglie lo stile
@@ -4152,7 +4305,7 @@ window.addEventListener("resize", () => { if (!$("simBox").hidden && SIM.n) { SI
 
 // ---------------- zoom e spostamento: immagini (trasformazione) e simulazione (ridisegnata nitida) ----------------
 const IZ = { z: 1, x: 0, y: 0 };
-function izApplica() { $("digZoom").style.transform = `translate(${IZ.x}px, ${IZ.y}px) scale(${IZ.z})`; }
+function izApplica() { const tr = `translate(${IZ.x}px, ${IZ.y}px) scale(${IZ.z})`; $("digZoom").style.transform = tr; $("digZoomB").style.transform = tr; }
 function izReset() { IZ.z = 1; IZ.x = 0; IZ.y = 0; izApplica(); }
 function simZoom(fattore, px, py) {                // px, py in pixel del dispositivo sulla tela
   const k2 = Math.min(Math.max(SIM.k * fattore, SIM.k0 * 0.5), SIM.k0 * 40);
@@ -4170,7 +4323,8 @@ $("digVimg").addEventListener("wheel", e => {
     simZoom(f, (e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr);
     return;
   }
-  const box = $("digVimg").getBoundingClientRect(), w = $("digZoom");
+  // coordinate rispetto al riquadro (A o B) in cui sta la rotellina: lì è appoggiato il contenitore che si ingrandisce
+  const w = e.target.closest("#digPaneB") ? $("digZoomB") : $("digZoom"), box = w.offsetParent.getBoundingClientRect();
   const px = e.clientX - box.left - w.offsetLeft, py = e.clientY - box.top - w.offsetTop;
   const z2 = Math.min(Math.max(IZ.z * f, 1), 12);
   IZ.x = px - (px - IZ.x) * z2 / IZ.z; IZ.y = py - (py - IZ.y) * z2 / IZ.z; IZ.z = z2;
@@ -4434,7 +4588,7 @@ function digSegni(b) {
   if ($("digZmenu")) $("digZmenu").hidden = true;
   zBar(b);
   // fuori dal modo zone: i dettagli persi o semplificati (pulsante «Mostra» nel pannello)
-  $("digSegni").innerHTML = DIG.persi && DIG.vista === "immagine" && b && b.misura
+  $("digSegni").innerHTML = DIG.persi && (DIG.vista === "immagine" || DIG.vista === "cfr") && b && b.misura
     ? b.misura.dettagli.filter(d => d.tipo === "dettaglio" && d.mm > b.alt_mm && !b.semplificata).map(d => `<b class="perso" style="left:${d.x * 100}%;top:${d.y * 100}%" title="sparisce sotto ${d.mm} mm"></b>`).join("") +
       (b.semplificata ? (b.semplificato || []) : []).filter(d => d.tipo !== "spianato").map(d => `<b class="perso semp" style="left:${d.x * 100}%;top:${d.y * 100}%" title="${esc(d.tipo)}"></b>`).join("") : "";
 }
@@ -4887,9 +5041,40 @@ $("zoom").addEventListener("wheel", e => {
   const f = e.deltaY < 0 ? 1.2 : 1 / 1.2, ns = Math.min(12, Math.max(0.05, Z.s * f));
   Z.x = e.clientX - (e.clientX - Z.x) * (ns / Z.s); Z.y = e.clientY - (e.clientY - Z.y) * (ns / Z.s); Z.s = ns; zApplica();
 }, { passive: false });
-$("zoom").onmousedown = e => { if (e.target.closest("button")) return; Z.drag = [e.clientX - Z.x, e.clientY - Z.y]; $("zoom").style.cursor = "grabbing"; };
-addEventListener("mousemove", e => { if (Z.drag) { Z.x = e.clientX - Z.drag[0]; Z.y = e.clientY - Z.drag[1]; zApplica(); } });
-addEventListener("mouseup", () => { Z.drag = null; $("zoom").style.cursor = "grab"; });
+// mouse e dita: un dito trascina, due dita ingrandiscono (pizzico), doppio tocco adatta
+const ZP = new Map();
+let zPinch = null, zTap = 0;
+$("zoom").addEventListener("pointerdown", e => {
+  if (e.target.closest("button, .righello")) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  $("zoom").setPointerCapture(e.pointerId);
+  ZP.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ZP.size === 1) {
+    Z.drag = [e.clientX - Z.x, e.clientY - Z.y]; $("zoom").style.cursor = "grabbing";
+    if (e.pointerType !== "mouse") { const ora = Date.now(); if (ora - zTap < 300) { zAdatta(); Z.drag = null; } zTap = ora; }
+  } else if (ZP.size === 2) {
+    const [a, b] = [...ZP.values()];
+    zPinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: Z.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x: Z.x, y: Z.y };
+    Z.drag = null;
+  }
+});
+$("zoom").addEventListener("pointermove", e => {
+  if (!ZP.has(e.pointerId)) return;
+  ZP.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (zPinch && ZP.size >= 2) {
+    const [a, b] = [...ZP.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const ns = Math.min(12, Math.max(0.05, zPinch.s * Math.hypot(a.x - b.x, a.y - b.y) / zPinch.d));
+    Z.x = mx - (zPinch.mx - zPinch.x) * (ns / zPinch.s); Z.y = my - (zPinch.my - zPinch.y) * (ns / zPinch.s); Z.s = ns; zApplica();
+  } else if (Z.drag) { Z.x = e.clientX - Z.drag[0]; Z.y = e.clientY - Z.drag[1]; zApplica(); }
+});
+function zSu(e) {
+  ZP.delete(e.pointerId);
+  if (ZP.size < 2) zPinch = null;
+  if (ZP.size === 1) { const p = [...ZP.values()][0]; Z.drag = [p.x - Z.x, p.y - Z.y]; }   // dopo il pizzico si continua a trascinare
+  if (!ZP.size) { Z.drag = null; $("zoom").style.cursor = "grab"; }
+}
+$("zoom").addEventListener("pointerup", zSu);
+$("zoom").addEventListener("pointercancel", zSu);
 $("zoom").ondblclick = zAdatta;
 
 init();
