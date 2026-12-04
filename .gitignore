@@ -38,3 +38,6 @@ _catalogo/
 # chiavi API (segrete)
 .env
 *.env
+
+# disegni di esempio di OpenHoop (si pubblicano)
+!02_script/esempi/*.pes

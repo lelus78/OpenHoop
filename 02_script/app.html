@@ -163,6 +163,15 @@ main { min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .modal { position: fixed; inset: 0; z-index: 20; background: #0b0f0d99; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .dlg { background: var(--surface); border-radius: 16px; width: 100%; max-width: 560px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px #0005; overflow: hidden; }
 .dlg header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+#dRin { margin-left: -6px; opacity: .55; } #dRin:hover, #dRin:focus-visible { opacity: 1; }
+#dNome small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.rin-box { padding: 12px 20px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.rin-riga { display: flex; gap: 8px; flex-wrap: wrap; } .rin-riga input { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 600px) { .rin-riga input { flex-basis: 100%; } }
+.rin-sug { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 28px; }
+.rin-sug button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 4px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+.rin-sug button:hover, .rin-sug button:focus-visible { border-color: var(--acc, currentColor); }
+.rin-sug button.ai { display: inline-flex; align-items: center; gap: 5px; } .rin-sug button.ai .i { width: 14px; height: 14px; }
 .dlg header h3 { margin: 0; font: 700 1.15rem/1.2 var(--f-display); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlg .body { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .dlg footer { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -250,6 +259,15 @@ main { min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .dtip small { opacity: .75; }
 .prova-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--amber-soft); color: var(--amber); font-weight: 700; font-size: .82rem; margin-bottom: 6px; }
 .prova-bar .btn { height: 28px; font-size: .78rem; }
+.bloc-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: .82rem; margin-bottom: 6px; }
+.bloc-bar b { font-variant-numeric: tabular-nums; }
+.bloc-bar .btn { height: 28px; font-size: .78rem; }
+.bloc-bar .hint { flex-basis: 100%; margin: 0; }
+.filo .via-bl { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; display: none; align-items: center; justify-content: center; padding: 0; font-size: .8rem; }
+#pFili .filo:hover .via-bl, #pFili .filo:focus-within .via-bl { display: inline-flex; }
+@media (pointer: coarse) { #pFili .filo .via-bl { display: inline-flex; } }
+.filo .via-bl:hover { background: var(--danger, #c0392b); border-color: var(--danger, #c0392b); color: #fff; }
+#pFili .filo.ha-via { grid-template-columns: 22px 34px minmax(0, 1fr) auto auto; }
 .filo-pick { position: fixed; z-index: 40; width: 330px; max-height: 420px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px #0005; }
 .filo-pick header { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: .85rem; }
 .filo-pick input[type=search] { margin: 8px 12px 4px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
@@ -434,6 +452,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .agg-card .riga { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .agg-note { white-space: pre-wrap; font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface-2); border-radius: 9px; padding: 10px 12px; max-height: 260px; overflow: auto; margin: 0; }
 .sis-rapporto details { margin: 6px 0; }
+.sn-box { display: grid; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sn-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.sn-voce { display: grid; grid-template-columns: auto 56px 1fr; gap: 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.sn-voce img { width: 56px; height: 56px; object-fit: contain; border-radius: 4px; background: var(--bg2, rgba(127,127,127,.1)); }
+.sn-voce .sn-dx { display: grid; gap: 3px; min-width: 0; }
+.sn-voce small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-voce input[type=text] { width: 100%; min-width: 0; }
 .sis-rapporto summary { cursor: pointer; font-weight: 600; }
 .sis-rapporto .sis-es { font-size: 12px; color: var(--muted); padding: 2px 0 2px 14px; word-break: break-all; }
 .lavoro-bar .prog { flex: 0 0 220px; height: 8px; border-radius: 4px; background: #1d1a1426; overflow: hidden; }
@@ -476,7 +501,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .imp-riga { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .imp-auto { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; }
 .imp-auto .switch { padding: 4px 0; }
-.imp-auto a.btn { color: var(--ink); text-decoration: none; }
+.imp-auto a.btn, #digSchema, #dSchema, #dPosiz { color: var(--ink); text-decoration: none; }
 .siti { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .siti a { display: grid; grid-template-columns: 18px auto 1fr; gap: 8px; align-items: baseline; color: var(--ink); text-decoration: none; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
 .siti a:hover { border-color: var(--accent); background: var(--accent-soft); }
@@ -839,6 +864,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   <symbol id="i-frame" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="5"/><rect x="8" y="7" width="8" height="10" rx="2"/></symbol>
   <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17M7 14h10v7H7z"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
@@ -1000,6 +1026,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         <label class="check"><input type="checkbox" class="sisPasso" value="doppioni" checked> <span><b>Doppioni</b>: lo stesso disegno presente due volte; le copie vanno nel cestino di OpenHoop (recuperabili)</span></label>
         <div class="imp-riga"><button class="btn" id="sisAnteprima">Anteprima</button><button class="btn pri" id="sisApplica" hidden>Applica</button><button class="btn" id="sisAnnulla" hidden>Annulla l'ultima sistemazione</button></div>
         <div id="sisRapporto" class="sis-rapporto"></div>
+        <div class="sn-box">
+          <b>Dai un nome ai disegni senza nome</b>
+          <span class="hint">Disegni con nomi come «Immagine ChatGPT…», «IMG_1234» o «Senza titolo»: OpenHoop guarda l'immagine e propone il soggetto. Correggi se serve, spunta quelli che vanno bene e premi «Rinomina». I file comprati o scaricati tengono il loro nome (cambia solo quello che vedi); quelli fatti con OpenHoop cambiano nome anche al file.</span>
+          <div class="imp-riga"><button class="btn" id="snCerca">Trova i disegni senza nome</button><button class="btn pri" id="snVai" hidden>Rinomina</button><button class="btn" id="snAi" hidden title="Nomi più descrittivi, chiesti a DeepSeek con la tua chiave (pochi secondi a disegno)"><svg class="i"><use href="#i-spark"/></svg>Migliora con DeepSeek</button><span class="hint" id="snMsg"></span></div>
+          <div class="sn-lista" id="snLista"></div>
+          <div class="imp-riga"><button class="btn ghost" id="snAltri" hidden>Altri</button></div>
+        </div>
       </div></div>
       <div class="set-passo" id="setAgg"><div class="num">7</div><div class="corpo">
         <b>Aggiornamenti</b>
@@ -1073,6 +1106,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
           <b>Da un link</b>
           <div class="imp-riga"><input id="impLink" type="text" placeholder="link diretto a un file .zip, .rar, .7z, .pes, .xs…" spellcheck="false"><button class="btn" id="impLinkVai">Scarica</button></div>
           <span class="hint">Siti che chiedono l'accesso (Atomm): scarica a mano e usa «Cartella Download».</span>
+        </div>
+        <div class="imp-box" id="impEsempi" hidden>
+          <b>Disegni di esempio</b>
+          <span class="hint">Disegni fatti con OpenHoop (scritte, punto croce, redwork, linee colorate…) per provare anteprima, simulazione, esportazione e stampe. Vanno nella raccolta «Esempi di OpenHoop»: li togli quando vuoi.</span>
+          <div class="imp-riga"><button class="btn" id="impEsVai" data-esempi="aggiungi">Aggiungi gli esempi</button><span class="hint" id="impEsStato"></span></div>
         </div>
         <div class="imp-box imp-auto solo-pc">
           <div class="imp-auto-sx">
@@ -1237,6 +1275,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
           <button class="btn" id="digSalva"><svg class="i"><use href="#i-down"/></svg>Salva il file</button>
           <p class="azhint">Solo il file, per provarlo in macchina. La prova resta qui in attesa e puoi ancora cambiarla.</p>
         </div>
+        <div class="blocco" id="digSchemaBox" hidden>
+          <div class="sezione">Punto croce a mano</div>
+          <a class="btn" id="digSchema" target="_blank" rel="noopener"><svg class="i"><use href="#i-print"/></svg>Stampa lo schema</a>
+          <p class="azhint">Il foglio con la griglia, i simboli e i fili DMC, per ricamarlo a mano. Non salva il file e non lo mette in libreria.</p>
+        </div>
         <div class="blocco">
           <div class="btn-row">
             <button class="btn pri" id="digConferma" style="flex:1"><svg class="i"><use href="#i-check"/></svg>Metti in libreria</button>
@@ -1267,8 +1310,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 
 <!-- dettaglio -->
 <div class="modal" id="mDet" hidden><div class="dlg det">
-  <header><h3 id="dNome" data-no-tr></h3><span class="tag" id="dTema"></span>
+  <header><h3 id="dNome" data-no-tr></h3><button class="btn ico ghost" id="dRin" title="Rinomina"><svg class="i"><use href="#i-edit"/></svg></button><span class="tag" id="dTema"></span>
     <button class="btn ico ghost" data-chiudi="mDet" title="Chiudi (Esc)"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="rin-box" id="dRinBox" hidden>
+    <div class="rin-riga"><input id="dRinIn" maxlength="100" data-no-tr autocomplete="off"><button class="btn" id="dRinOk">Salva</button><button class="btn ghost" id="dRinNo">Annulla</button></div>
+    <div class="rin-sug" id="dRinSug"></div>
+    <span class="hint" id="dRinNota"></span>
+  </div>
   <div class="cols">
     <div class="pv">
       <div class="seg"><button id="vAnt" class="on"><svg class="i"><use href="#i-image"/></svg>Anteprima</button><button id="vTel"><svg class="i"><use href="#i-frame"/></svg>Nel telaio</button><button id="vSim" title="Punto per punto, con salti e tagli (S)"><svg class="i"><use href="#i-sim"/></svg>Simulazione</button><select id="dTelSel" title="Quale telaio" hidden></select></div>
@@ -1324,6 +1372,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       <div class="acts">
         <button class="btn pri grow" id="dSel"><svg class="i"><use href="#i-check"/></svg><span>Seleziona</span></button>
         <button class="btn solo-pc" id="dEsporta" title="Copia questo disegno nella chiavetta o in una cartella, nel formato della tua macchina"><svg class="i"><use href="#i-down"/></svg><span>Esporta</span></button>
+        <a class="btn" id="dPosiz" target="_blank" rel="noopener" title="Foglio da stampare a misura reale (scala 1:1): disegno, centro, assi e telaio. Lo appoggi sulla stoffa per segnare dove va il ricamo"><svg class="i"><use href="#i-print"/></svg><span>Foglio 1:1</span></a>
+        <a class="btn" id="dSchema" target="_blank" rel="noopener" hidden title="Schema a punto croce da stampare: griglia con i simboli, fili DMC e misure su Aida, per ricamarlo a mano"><svg class="i"><use href="#i-print"/></svg><span>Schema</span></a>
         <button class="btn solo-tel" id="dScarica" title="Scarica sul telefono il file per la macchina"><svg class="i"><use href="#i-down"/></svg><span>Scarica</span></button>
         <button class="btn ico" id="dPref" title="Preferito"><svg class="i"><use href="#i-star"/></svg></button>
         <button class="btn ico" id="dRic" title="Già ricamato"><svg class="i"><use href="#i-checkc"/></svg></button>
@@ -1865,7 +1915,9 @@ async function carica(top = true) {
       </div>
       <div class="nm" data-no-tr title="${esc(v.nome)}">${esc(v.nome)}</div>
       <div class="mt">${fMM(v.w, v.h, 0, "×")} · ${v.col} col · ${v.min}′</div>
-    </div>`).join("") || `<div class="vuoto">${$("q").value.trim() ? `Nessun disegno corrisponde a «${esc($("q").value.trim())}».` : "Nessun disegno con questi filtri."}</div>`;
+    </div>`).join("") || `<div class="vuoto">${$("q").value.trim() ? `Nessun disegno corrisponde a «${esc($("q").value.trim())}».` : INFO.tot === 0
+      ? `${window.t("La libreria è vuota.")}<br><button class="btn pri" data-esempi="aggiungi" style="margin-top:12px">${window.t("Aggiungi i disegni di esempio")}</button><br><small>${window.t("oppure aggiungi i tuoi da «Importa disegni»")}</small>`
+      : "Nessun disegno con questi filtri."}</div>`;
   if (top) $("main").scrollTo(0, 0);
 }
 // clic = seleziona · Maiusc+clic = intervallo · occhio o doppio clic = dettaglio
@@ -2074,7 +2126,8 @@ async function dettaglio(i) {
   cur = await api("/api/dettaglio?i=" + i);
   applicaSfondo(cur.sfondo || "");                 // lo sfondo scelto per questo disegno (o la tela normale)
   PROVA.i = cur.i; PROVA.col = {}; PROVA.nomi = {};      // scheda riaperta: i colori in prova non salvati si azzerano
-  $("dNome").textContent = cur.nome;
+  $("dNome").innerHTML = esc(cur.nome) + (cur.file ? `<small>${esc(t("file: {}").replace("{}", cur.file))}</small>` : "");
+  $("dRinBox").hidden = true;
   $("dTema").textContent = cur.tema.toLowerCase().replace(/^./, c => c.toUpperCase());
   $("dMis").innerHTML = fMM(cur.w, cur.h);
   const vv = cur.varianti || [];
@@ -2111,6 +2164,9 @@ function aggiornaDet() {
   $("dSel").querySelector("span").textContent = s ? "Selezionato" : "Seleziona";
   $("dPref").classList.toggle("on", cur.pref); $("dRic").classList.toggle("on", cur.ric);
   $("dSim").disabled = !cur.simili;
+  $("dSchema").hidden = !cur.croce;                    // punto croce: schema da stampare per farlo a mano
+  $("dSchema").href = "/api/schema.pdf?i=" + cur.i;
+  posizHref();
   $("dSerie").disabled = !(cur.n_serie > 1);
   $("dSerie").querySelector("span").textContent = cur.n_serie > 1 ? `Cerca serie (${cur.n_serie})` : "Cerca serie";
 }
@@ -2132,7 +2188,7 @@ function mostraVista() {
     $("dTelSel").hidden = true;
     simMonta("det"); simDet();
     $("simBox").hidden = false; $("simCtl").hidden = false;
-    simApri(`/api/punti?i=${cur.i}`, AVV);
+    simApri(`/api/punti?i=${cur.i}${COLV[cur.i] ? "&c=" + COLV[cur.i] : ""}`, AVV);
     return;
   }
   if (SIM.dove === "det") { simFerma(); $("simBox").hidden = true; $("simCtl").hidden = true; }
@@ -2157,6 +2213,13 @@ function mostraVista() {
     <img src="${imgUrl(true)}" alt="" style="width:${s}px;height:${s}px${gira ? ";transform:rotate(90deg)" : ""}">`;
   cv.appendChild(el);
 }
+// foglio di posizionamento 1:1: misura, telaio scelto (come l'esportazione) e fili in prova
+function posizHref() {
+  if (!cur) return;
+  const tel = cur.telVista != null ? cur.telVista : cur.tel, q = provaParam();
+  $("dPosiz").href = `/api/posiziona.pdf?i=${cur.i}&scala=${cur.scala || SCALE[cur.i] || 100}&tel=${tel != null ? tel : -1}${q ? "&col=" + q : ""}${COLV[cur.i] ? "&c=" + COLV[cur.i] : ""}`;
+}
+$("dPosiz").addEventListener("click", posizHref);       // prima di aprire: misura e telaio di adesso
 // 0 = entra così, 1 = entra solo girato di 90° (l'esportazione lo gira), 2 = non entra (come sta() nel server)
 function staTel(w, h, tel) { const [a, b] = tel.map(Number); return w <= a && h <= b ? 0 : h <= a && w <= b ? 1 : 2; }
 $("vAnt").onclick = () => { vistaTel = vistaSim = false; mostraVista(); };
@@ -2281,7 +2344,7 @@ function mappaCarica() {
   if (MAPPA.i === cur.i && (MAPPA.dati || MAPPA.carica)) return MAPPA.carica;
   MAPPA.i = cur.i; MAPPA.dati = null; MAPPA.sotto = -1; mappaEvidenzia(-1);
   const i = cur.i;
-  MAPPA.carica = fetch(`/api/mappa?i=${i}&size=${MAPPA.W}&v=${AVV}`).then(r => r.ok ? r.body.pipeThrough(new DecompressionStream("deflate")) : Promise.reject())
+  MAPPA.carica = fetch(`/api/mappa?i=${i}&size=${MAPPA.W}&v=${AVV}${COLV[i] ? "&c=" + COLV[i] : ""}`).then(r => r.ok ? r.body.pipeThrough(new DecompressionStream("deflate")) : Promise.reject())
     .then(st => new Response(st).arrayBuffer()).then(b => {
     if (MAPPA.i !== i) return;
     MAPPA.dati = new Uint16Array(b);                        // un codice per pixel (blocco + 1, 0 = vuoto)
@@ -2343,14 +2406,129 @@ function disegnaFili() {
       <span class="tx"><b>${esc(PROVA.nomi[n] || PROVA.col[n])}</b><small>${t("in prova · prima:")} ${esc(f.num)} · ${esc(f.nome)}</small></span>
       <span class="q simile">${t("Prova")}</span>
     </div>` : `
-    <div class="filo" data-n="${n}" title="${f.orig ? "Nel file: " + esc(f.orig) + " · " : ""}${t("Clic sul colore per cambiarlo")}">
+    <div class="filo${BLOC.info && BLOC.info.scrivibile && cur.fili.length > 1 ? " ha-via" : ""}" data-n="${n}" title="${f.orig ? "Nel file: " + esc(f.orig) + " · " : ""}${t("Clic sul colore per cambiarlo")}">
       <span class="n">${n + 1}</span>
       <span class="sw" style="background:${f.filo_hex}"><i style="background:${f.hex}"></i></span>
       <span class="tx"><b>${esc(f.num)} · ${esc(f.nome)}</b><small>${esc(f.marca)}${f.orig ? " · " + t("nel file:") + " " + esc(f.orig) : ""}</small></span>
-      <span class="q ${f.qualita}">${f.qualita === "uguale" ? "Ce l'ho" : f.qualita === "simile" ? "Simile" : "Manca"}</span>
+      <span class="q ${f.qualita}">${f.qualita === "uguale" ? "Ce l'ho" : f.qualita === "simile" ? "Simile" : "Manca"}</span>${viaBl(n)}
     </div>`).join("") || `<p class="hint">Il file non contiene informazioni sui colori.</p>`;
+  if (cur.fili.length) $("pFili").insertAdjacentHTML("afterbegin", `<div class="bloc-bar" id="blocBar" hidden></div>`);
+  blocchiCarica();
   if (cur.fili.length) $("pFili").insertAdjacentHTML("beforeend", `<p class="hint" style="margin-top:10px">Il riquadro mostra a sinistra il colore del disegno e a destra il filo più vicino dei tuoi kit (${esc(cur.kit.join(", "))}).</p><p class="hint">${t("Clic su un riquadro per provare un altro filo: l'anteprima cambia subito.")}</p>`);
 }
+// ---- blocchi di colore: unire i colori uguali (meno cambi di filo), togliere un blocco, rimettere il file com'era ----
+const BLOC = { i: null, info: null };
+function viaBl(n) {
+  return BLOC.i === cur.i && BLOC.info && BLOC.info.scrivibile && cur.fili.length > 1
+    ? `<button class="via-bl" data-via-bl="${n}" title="${esc(t("Non ricamare questo colore: lo tolgo dal file (puoi rimetterlo con «Rimetti il file com'era»)"))}">⊘</button>` : "";
+}
+async function blocchiCarica() {
+  const i = cur.i;
+  if (BLOC.i !== i) {
+    BLOC.i = i; BLOC.info = null;
+    try { BLOC.info = await api("/api/blocchi?i=" + i); } catch (e) { return; }
+    if (!cur || cur.i !== i) return;
+    disegnaFili(); return;                                 // ridisegna con i pulsanti ⊘
+  }
+  const b = BLOC.info, el = $("blocBar");
+  if (!b || !el) return;
+  const cambi = Math.max(0, b.blocchi - 1), dopo = Math.max(0, b.dopo - 1);
+  let h = "";
+  if (b.applicazione) h = `<span style="flex:1"><b>${cambi}</b> ${t("cambi di filo")}</span><p class="hint">${t("Sembra un'applicazione: le fermate fra i colori servono a posare la stoffa, non le unisco.")}</p>`;
+  else if (b.scrivibile && dopo < cambi)
+    h = `<span style="flex:1"><b>${cambi}</b> ${t("cambi di filo")} · ${t("unendo i colori uguali:")} <b>${dopo}</b></span>
+      <button class="btn pri" data-bloc="unisci">${t("Unisci i colori uguali")}</button>
+      <p class="hint">${t("Il ricamo resta uguale: cambia solo l'ordine dei pezzi che non si toccano. Al posto del cambio di filo c'è un salto da tagliare.")}</p>`;
+  if (b.modificato) h += `${h ? "" : `<span style="flex:1"><b>${cambi}</b> ${t("cambi di filo")}</span>`}<button class="btn" data-bloc="ripristina">${t("Rimetti il file com'era")}</button>`;
+  el.innerHTML = h; el.hidden = !h;
+}
+async function blocchiAzione(azione, k) {
+  const i = cur.i;
+  if (azione === "togli" && !confirm(t("Tolgo il colore {} dal file? Non verrà più ricamato. Con «Rimetti il file com'era» torna tutto come prima.").replace("{}", k + 1))) return;
+  try { BLOC.info = await api("/api/blocchi", { i, azione, k }); BLOC.i = i; }
+  catch (err) { toast(t("Non riuscito:") + " " + err.message); return; }
+  COLV[i] = Date.now(); MAPPA.i = null;
+  document.querySelectorAll(`img[src^="/img/${i}.webp"]`).forEach(im => im.src = `/img/${i}.webp?v=${AVV}&c=${COLV[i]}`);
+  toast(azione === "unisci" ? t("Fatto: colori uguali uniti. Il file di prima è salvato, puoi rimetterlo quando vuoi.")
+    : azione === "togli" ? t("Colore tolto dal file.") : t("Il file è tornato com'era."));
+  await dettaglio(i);
+  if (vistaSim) mostraVista();
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("#pFili [data-bloc]");
+  if (a) { blocchiAzione(a.dataset.bloc); return; }
+  const v = e.target.closest("#pFili [data-via-bl]");
+  if (v) { e.stopPropagation(); blocchiAzione("togli", +v.dataset.viaBl); }
+});
+// ---- rinomina: i disegni fatti con OpenHoop cambiano nome al file, gli altri solo il nome mostrato (alias) ----
+async function rinMostra() {
+  const i = cur.i;
+  $("dRinBox").hidden = false;
+  $("dRinIn").value = cur.nome; $("dRinIn").focus(); $("dRinIn").select();
+  $("dRinNota").textContent = cur.proprio ? "" :
+    t("Il file resta con il suo nome (serve a ritrovare il disegno nella sua serie): cambia solo il nome che vedi in OpenHoop. Lascia vuoto per tornare al nome del file.");
+  $("dRinSug").innerHTML = `<span class="hint">${esc(t("Guardo il disegno…"))}</span>`;
+  const r = await api("/api/nomi?i=" + i).catch(() => null);
+  if (cur.i !== i) return;
+  $("dRinSug").innerHTML = r && r.nomi && r.nomi.length ? `<span class="hint">${esc(t("Suggeriti:"))}</span>` +
+    r.nomi.map(n => `<button type="button" data-rin-sug="${esc(n)}">${esc(n)}</button>`).join("") : "";
+  if (!r || !r.ai) return;
+  // con la chiave DeepSeek: nomi più descrittivi, in testa
+  const att = document.createElement("span"); att.className = "hint rin-ai-att"; att.textContent = t("Chiedo a DeepSeek…");
+  $("dRinSug").appendChild(att);
+  const a = await api("/api/nomi?ai=1&i=" + i).catch(() => null);
+  if (cur.i !== i) return;
+  att.remove();
+  const gia = new Set((r.nomi || []).map(n => n.toLowerCase()));
+  const nuovi = (a && a.nomi || []).filter(n => !gia.has(n.toLowerCase()));
+  const lab = $("dRinSug").querySelector(".hint");
+  const html = nuovi.map(n => `<button type="button" class="ai" data-rin-sug="${esc(n)}" title="DeepSeek"><svg class="i"><use href="#i-spark"/></svg>${esc(n)}</button>`).join("");
+  if (lab) lab.insertAdjacentHTML("afterend", html); else $("dRinSug").innerHTML = `<span class="hint">${esc(t("Suggeriti:"))}</span>` + html;
+}
+async function rinSalva() {
+  const i = cur.i, nome = $("dRinIn").value.trim();
+  try { await api("/api/rinomina", { i, nome }); }
+  catch (e) { toast(t("Non riuscito:") + " " + e.message); return; }
+  toast(t("Nome cambiato"));
+  await dettaglio(i);
+  carica(false);
+}
+$("dRin").onclick = () => $("dRinBox").hidden ? rinMostra() : ($("dRinBox").hidden = true);
+$("dRinNo").onclick = () => $("dRinBox").hidden = true;
+$("dRinOk").onclick = rinSalva;
+$("dRinIn").addEventListener("keydown", e => { if (e.key === "Enter") rinSalva(); if (e.key === "Escape") { e.stopPropagation(); $("dRinBox").hidden = true; } });
+$("dRinSug").addEventListener("click", e => { const b = e.target.closest("[data-rin-sug]"); if (b) { $("dRinIn").value = b.dataset.rinSug; $("dRinIn").focus(); } });
+// ---- disegni di esempio (fatti da OpenHoop): aggiunti nella raccolta «Esempi di OpenHoop», si tolgono con un clic ----
+async function esempiMostra(r) {
+  r = r || await api("/api/esempi").catch(() => null);
+  if (!r) return;
+  $("impEsempi").hidden = !r.disponibili;
+  const b = $("impEsVai");
+  b.dataset.esempi = r.in_libreria ? "togli" : "aggiungi";
+  b.textContent = r.attivo ? t("Li sto aggiungendo…") : r.in_libreria ? t("Togli gli esempi") : t("Aggiungi gli esempi");
+  b.disabled = r.attivo;
+  $("impEsStato").textContent = r.errore ? t("Non riuscito:") + " " + r.errore
+    : r.in_libreria ? t("{} esempi in libreria").replace("{}", r.in_libreria) : t("{} disegni").replace("{}", r.disponibili);
+  return r;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-esempi]");
+  if (!b) return;
+  const azione = b.dataset.esempi;
+  if (azione === "togli" && !confirm(t("Tolgo i disegni di esempio dalla libreria? Vanno nel cestino di OpenHoop."))) return;
+  b.disabled = true;
+  let r;
+  try { r = await api("/api/esempi", { azione }); } catch (err) { toast(t("Non riuscito:") + " " + err.message); b.disabled = false; return; }
+  if (azione === "aggiungi") {
+    toast(t("Aggiungo i disegni di esempio…"));
+    while (r.attivo) { await esempiMostra(r); await new Promise(f => setTimeout(f, 1500)); r = await api("/api/esempi"); }
+  }
+  await esempiMostra(r);
+  INFO = await api("/api/info"); disegnaTemi(); caricaRaccolte().catch(() => { }); pag = 0; carica();
+  if (azione === "aggiungi" && !r.errore) toast(t("Fatto: li trovi nella raccolta «{}»").replace("{}", r.raccolta));
+  if (azione === "togli") toast(t("Esempi tolti."));
+});
+esempiMostra();
 function disegnaRacc() {
   $("tRacc").textContent = cur.raccolte.length || "";
   $("dRaccList").innerHTML = cur.raccolte.map(n => `<span class="tag">${ico("folder")} ${esc(n)}<button class="x" data-togli="${esc(n)}" title="Togli da questa raccolta">${ico("x")}</button></span>`).join("") || `<span class="hint">Non è in nessuna raccolta.</span>`;
@@ -2929,6 +3107,58 @@ $("aggIndietro").onclick = () => { if (confirm(t("Tornare alla versione preceden
 $("aggOra").onclick = async () => { $("aggMsg").textContent = t("Controllo…"); await aggFai("controlla"); if (AGGS.info && !AGGS.info.nuova && !AGGS.info.errore) $("aggMsg").textContent = t("Hai già l'ultima versione."); };
 $("aggAuto").onchange = () => aggFai("auto", $("aggAuto").checked);
 setTimeout(aggCarica, 25000);                              // il server controlla ~20 s dopo l'avvio
+
+// ---------------- Impostazioni → Dai un nome ai disegni senza nome ----------------
+const SN = { da: 0, totale: 0 };
+async function snCarica(da) {
+  $("snMsg").textContent = t("Guardo i disegni… (la prima volta ci vuole qualche secondo)");
+  $("snCerca").disabled = true;
+  try {
+    const r = await api(`/api/nomi/senza?da=${da}&n=48`);
+    SN.da = da + r.voci.length; SN.totale = r.totale;
+    if (!da) $("snLista").innerHTML = "";
+    $("snLista").insertAdjacentHTML("beforeend", r.voci.map(v => `<label class="sn-voce"><input type="checkbox" class="sn-ok" data-i="${v.i}" ${v.proposta ? "checked" : ""}>` +
+      `<img src="/img/${v.i}.webp?v=${AVV}" alt="" loading="lazy"><span class="sn-dx"><small title="${esc(v.nome)}">${esc(v.nome)}</small>` +
+      `<input type="text" class="sn-nome" data-no-tr maxlength="100" value="${esc(v.proposta)}"></span></label>`).join(""));
+    $("snMsg").textContent = r.totale === 1 ? t("1 disegno senza un nome vero") : r.totale ? t("{} disegni senza un nome vero").replace("{}", r.totale) : t("Tutti i disegni hanno un nome.");
+    $("snVai").hidden = !$("snLista").children.length;
+    $("snAi").hidden = !r.ai || !$("snLista").children.length;
+    $("snAltri").hidden = SN.da >= SN.totale;
+  } catch (e) { $("snMsg").textContent = t("Non riuscito:") + " " + e.message; }
+  $("snCerca").disabled = false;
+}
+$("snCerca").onclick = () => snCarica(0);
+$("snLista").addEventListener("input", e => { if (e.target.matches(".sn-nome")) e.target.dataset.toccato = "1"; });
+$("snAi").onclick = async () => {
+  if (SN.ai) { SN.ai = false; return; }                     // secondo clic: ferma
+  const voci = [...document.querySelectorAll("#snLista .sn-voce")].filter(v => !v.dataset.ai && !v.querySelector(".sn-nome").dataset.toccato);
+  SN.ai = true; let fatti = 0;
+  $("snAi").lastChild.textContent = t("Ferma");
+  const uno = async v => {
+    const inp = v.querySelector(".sn-nome");
+    const r = await api("/api/nomi?ai=1&i=" + v.querySelector(".sn-ok").dataset.i).catch(() => null);
+    if (r && r.nomi && r.nomi[0] && !inp.dataset.toccato) { inp.value = r.nomi[0]; v.dataset.ai = "1"; v.querySelector(".sn-ok").checked = true; }
+    $("snMsg").textContent = t("DeepSeek: {} di {}").replace("{}", ++fatti).replace("{}", voci.length);
+  };
+  const coda = voci.slice();
+  await Promise.all([0, 1, 2, 3].map(async () => { while (SN.ai && coda.length) await uno(coda.shift()); }));
+  SN.ai = false;
+  $("snAi").lastChild.textContent = t("Migliora con DeepSeek");
+};
+$("snAltri").onclick = () => snCarica(SN.da);
+$("snVai").onclick = async () => {
+  const voci = [...document.querySelectorAll("#snLista .sn-voce")].filter(v => v.querySelector(".sn-ok").checked && v.querySelector(".sn-nome").value.trim())
+    .map(v => ({ i: +v.querySelector(".sn-ok").dataset.i, nome: v.querySelector(".sn-nome").value.trim() }));
+  if (!voci.length) { $("snMsg").textContent = t("Spunta almeno un disegno."); return; }
+  $("snVai").disabled = true; $("snMsg").textContent = t("Rinomino…");
+  try {
+    const r = await api("/api/rinomina", { voci });
+    toast(t("{} disegni rinominati").replace("{}", r.fatti.length) + (r.errori.length ? " · " + t("{} non riusciti").replace("{}", r.errori.length) : ""));
+    carica(false);
+    await snCarica(0);
+  } catch (e) { $("snMsg").textContent = t("Non riuscito:") + " " + e.message; }
+  $("snVai").disabled = false;
+};
 
 // ---------------- Impostazioni → Sistema la libreria ----------------
 const SIS = { passi: [] };
@@ -3714,6 +3944,8 @@ function digMostra() {
   if (b.da_fare) { DIG.vista = "immagine"; DIG.zone = false; }
   document.querySelectorAll("#digViste button").forEach(x => { x.classList.toggle("on", x.dataset.v === DIG.vista); x.disabled = !!b.da_fare && x.dataset.v !== "immagine"; });
   ["digSalva", "digConferma"].forEach(id => { if ($(id)) $(id).disabled = !!b.da_fare; });
+  $("digSchemaBox").hidden = b.stile !== "croce" || !!b.da_fare;      // schema da stampare: solo per il punto croce
+  $("digSchema").href = `/api/digit/${b.id}/schema.pdf?v=${encodeURIComponent(b.data)}`;
   // zone e Aiuto AI lavorano sull'analisi a zone: lo stile «tratti» non la usa
   ["digZone", "digAI"].forEach(id => { if ($(id)) $(id).disabled = !!b.da_fare || b.stile === "tratti"; });
   const sim = DIG.vista === "sim", cfr = DIG.vista === "cfr", v = `?v=${encodeURIComponent(b.data)}${DIG.ver}`;
@@ -4100,7 +4332,7 @@ $("digConferma").onclick = async () => {
     DIG.cur = null; await digElenco();
     INFO = await api("/api/info"); disegnaTemi();
     $("digMsg").innerHTML = "";
-    toast(`«${b.nome}» è in libreria, nel tema Digitalizzati`);
+    toast(`«${r.nome || b.nome}» è in libreria, nel tema Digitalizzati`);
     dettaglio(r.i);
   } catch (e) { $("digMsg").innerHTML = `<span style="color:var(--danger)">Non riuscito: ${esc(e.message)}</span>`; }
 };

@@ -1192,3 +1192,137 @@ def schema_a4(R, A, percorso_pdf, titolo="", marca="DMC", dpi=200, png=None):
             im.save(f"{png}_{k + 1}.png")
     pagine[0].save(percorso_pdf, "PDF", resolution=dpi, save_all=True, append_images=pagine[1:])
     return len(pagine)
+
+
+def da_ricamo(pat, min_croci=20):
+    """Griglia da un ricamo a punto croce già fatto (file della libreria): -> (R, A) per schema_a4, o None se non è
+    punto croce. Le croci sono diagonali lunghe un quadretto (o mezzo, se passano dal centro): il quadretto è la
+    lunghezza più frequente, l'origine la fase più comune degli estremi; il centro di ogni diagonale dice la cella.
+    Gli altri punti di un colore senza croci (o lontani dalle sue croci) diventano linee a punto indietro."""
+    import pyembroidery as pe
+    fili = [tuple(int(v) for v in ((t.color >> 16) & 255, (t.color >> 8) & 255, t.color & 255)) for t in pat.threadlist]
+    segs, col, prev = [], 0, None
+    for x, y, c in pat.stitches:
+        c &= pe.COMMAND_MASK
+        if c in (pe.COLOR_CHANGE, pe.STOP):
+            col, prev = col + 1, None
+        elif c == pe.STITCH:
+            if prev is not None:
+                segs.append((col, prev[0] / 10, prev[1] / 10, x / 10, y / 10))
+            prev = (x, y)
+        elif c == pe.JUMP:
+            prev = (x, y)
+        elif c == pe.TRIM:
+            prev = None
+        elif c == pe.END:
+            break
+    if not segs:
+        return None
+    S = np.array(segs, float)
+    dx, dy = np.abs(S[:, 3] - S[:, 1]), np.abs(S[:, 4] - S[:, 2])
+    diag = (dx > 0.4) & (dy > 0.4) & (np.abs(dx / np.maximum(dy, 1e-6) - 1) < 0.25)
+    if diag.sum() < 2 * min_croci or diag.mean() < 0.3:
+        return None
+    # lato del quadretto: istogramma (fine 0,1 mm, lisciato: 1,45 nel file è a volte 1,4 a volte 1,5); fra i picchi
+    # forti il più lungo è la diagonale intera, le mezze diagonali sono la metà. Poi media vera attorno al picco.
+    lx = dx[diag]
+    n, _ = np.histogram(lx, bins=np.arange(0.35, 6.05, 0.1))
+    n = np.convolve(n, [1, 1, 1], "same")
+    picchi = [k for k in range(len(n)) if n[k] >= 0.25 * n.max() and n[k] == n[max(0, k - 1):k + 2].max()]
+    if not picchi:
+        return None
+    c0 = 0.4 + 0.1 * max(picchi)
+    vicini = lx[np.abs(lx - c0) < 0.2 * c0]
+    cella = float(vicini.mean()) if len(vicini) else c0
+    # passo esatto: quello in cui gli estremi delle diagonali (nodi e centri: periodo mezzo quadretto) si allineano
+    # meglio. Pochi centesimi di errore, su 100 quadretti, spostano la griglia di un quadretto intero.
+    Dd = S[diag]
+    if len(Dd) > 4000:
+        Dd = Dd[np.random.default_rng(0).choice(len(Dd), 4000, replace=False)]
+    PX, PY = np.r_[Dd[:, 1], Dd[:, 3]], np.r_[Dd[:, 2], Dd[:, 4]]       # x e y hanno origini diverse: separati
+    PX, PY = PX - PX.min(), PY - PY.min()
+    cand = np.linspace(0.94 * cella, 1.06 * cella, 481)
+    coer = [abs(np.exp(4j * np.pi * PX / c).mean()) + abs(np.exp(4j * np.pi * PY / c).mean()) for c in cand]
+    cella = float(cand[int(np.argmax(coer))])
+    if not 1.0 <= cella <= 5.0:
+        return None
+
+    def fase(z):                                        # origine della griglia: media circolare degli estremi
+        a = 2 * np.pi * z / cella
+        return (math.atan2(np.sin(a).mean(), np.cos(a).mean()) / (2 * np.pi) * cella) % cella
+    piene = diag & (np.abs(dx - cella) < 0.25 * cella)
+    E = S[piene] if piene.sum() > 10 else S[diag]
+    fx, fy = fase(np.r_[E[:, 1], E[:, 3]]), fase(np.r_[E[:, 2], E[:, 4]])
+    # vero punto croce: quasi tutte le diagonali lunghe un quadretto (o mezzo) e con gli estremi sui nodi della griglia
+    Dg = S[diag]
+    lung_ok = (np.abs(dx[diag] - cella) < 0.2 * cella) | (np.abs(dx[diag] - cella / 2) < 0.2 * cella)
+    def scarto(z, f):
+        r = (z - f) % (cella / 2)
+        return np.minimum(r, cella / 2 - r)
+    nodi = (scarto(np.r_[Dg[:, 1], Dg[:, 3]], fx) < 0.18 * cella) & (scarto(np.r_[Dg[:, 2], Dg[:, 4]], fy) < 0.18 * cella)
+    if lung_ok.mean() < 0.85 or nodi.mean() < 0.75:
+        return None
+    # colori uguali (stesso filo ripetuto) -> un colore solo
+    uni, idx = [], []
+    for f in fili or [(0, 0, 0)]:
+        if f not in uni:
+            uni.append(f)
+        idx.append(uni.index(f))
+    ci = lambda c: idx[min(c, len(idx) - 1)]
+    conta = {}
+    D = S[diag & (np.hypot(dx, dy) < 1.6 * cella)]
+    for c, x1, y1, x2, y2 in D:
+        j, i = int(math.floor(((x1 + x2) / 2 - fx) / cella)), int(math.floor(((y1 + y2) / 2 - fy) / cella))
+        d = conta.setdefault((i, j), {})
+        k = ci(int(c))
+        d[k] = d.get(k, 0) + 1
+    if len(conta) < min_croci:
+        return None
+    ii = [k[0] for k in conta]
+    jj = [k[1] for k in conta]
+    i0, j0 = min(ii), min(jj)
+    G = np.full((max(ii) - i0 + 1, max(jj) - j0 + 1), -1, np.int32)
+    for (i, j), d in conta.items():
+        G[i - i0, j - j0] = max(d, key=d.get)
+    ox, oy = fx + j0 * cella, fy + i0 * cella
+    ny, nx = G.shape
+
+    def cella_di(x, y):
+        i, j = int(math.floor((y - oy) / cella)), int(math.floor((x - ox) / cella))
+        return G[i, j] if 0 <= i < ny and 0 <= j < nx else -1
+    # linee: punti non a croce, tranne i passaggi del filo fra le croci dello stesso colore
+    con_croci = set(int(v) for v in np.unique(G[G >= 0]))
+    linee, tratto, ult = {}, [], None
+    for (c, x1, y1, x2, y2), dg in zip(segs, diag):
+        k = ci(int(c))
+        L = math.hypot(x2 - x1, y2 - y1)
+        buona = not dg and 0.3 < L < 4 * cella
+        if buona and k in con_croci:                    # vicino a croci dello stesso colore: è un passaggio
+            mx, my, e = (x1 + x2) / 2, (y1 + y2) / 2, 0.3 * cella
+            buona = all(cella_di(mx + a, my + b) != k for a in (-e, e) for b in (-e, e))
+        if buona:
+            if ult is not None and ult[0] == k and math.hypot(ult[1] - x1, ult[2] - y1) < 0.05 and tratto:
+                tratto.append((x2, y2))
+            else:
+                if len(tratto) > 1:
+                    linee.setdefault(ult[0], []).append(tratto)
+                tratto = [(x1, y1), (x2, y2)]
+            ult = (k, x2, y2)
+        else:
+            if len(tratto) > 1 and ult is not None:
+                linee.setdefault(ult[0], []).append(tratto)
+            tratto, ult = [], None
+    if len(tratto) > 1 and ult is not None:
+        linee.setdefault(ult[0], []).append(tratto)
+
+    def fitto(t, passo=cella / 6):                     # schema_a4 prende un punto ogni 3: tratti con punti fitti
+        out = [t[0]]
+        for (a, b), (c2, d2) in zip(t, t[1:]):
+            n = max(1, int(math.hypot(c2 - a, d2 - b) / passo))
+            out += [(a + (c2 - a) * s / n, b + (d2 - b) * s / n) for s in range(1, n + 1)]
+        return out
+    linee = [(k, [fitto(t) for t in ts]) for k, ts in linee.items()]
+    ordine = [k for k in range(len(uni)) if (G == k).any()]
+    ordine += [k for k, _ in linee if k not in ordine]
+    R = {"G": G, "ox": ox, "oy": oy, "cella": round(cella, 2), "linee": linee, "tq": [], "parz": [], "ordine": ordine}
+    return R, {"palette": uni}

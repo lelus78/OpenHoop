@@ -89,6 +89,46 @@ CAMBIO_COLORE_S = 30
 
 # i processi che disegnano le miniature (spawn su Windows) reimportano questo file: non devono caricare il catalogo
 FIGLIO = __name__ == "__mp_main__"
+
+
+def _una_sola_istanza():
+    """Un solo server OpenHoop per porta su questo computer (04/12/2026: ne restavano due in ascolto sulla stessa
+    porta e a volte rispondeva quello vecchio). Mutex di Windows con nome: lo libera Windows quando il processo
+    finisce, anche se va in crash. Dopo un riavvio (aggiornamento, riordino: execv) il processo vecchio sta ancora
+    chiudendo: si aspetta fino a 25 s. Se è davvero aperto un altro OpenHoop: si apre quello e si esce."""
+    nome = f"OpenHoop-server-{PORTA}"
+    preso = False
+    if os.name == "nt":
+        k32 = ctypes.windll.kernel32
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        h = k32.CreateMutexW(None, False, nome)
+        if h:
+            preso = k32.WaitForSingleObject(h, 25000) in (0, 0x80)     # preso, o lasciato da un processo morto
+            globals()["_ISTANZA"] = h                                     # resta aperto finché vive il server
+        else:
+            preso = True                                                  # niente mutex: decide la porta
+    else:
+        import fcntl
+        import tempfile
+        fh = open(os.path.join(tempfile.gettempdir(), nome + ".lock"), "w")
+        for _ in range(50):
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                preso = True
+                break
+            except OSError:
+                time.sleep(0.5)
+        globals()["_ISTANZA"] = fh
+    if not preso:
+        print(f"OpenHoop è già aperto (porta {PORTA}): apro quello.", flush=True)
+        if "--no-browser" not in sys.argv:
+            webbrowser.open(f"http://127.0.0.1:{PORTA}/")
+        sys.exit(0)
+
+
+if __name__ == "__main__":                              # non nei processi delle miniature né negli import
+    _una_sola_istanza()
 TELAIO, DATI, LOW, NOMI = (130, 180), [], [], []
 PATCH_DI, PATCH_ORIG = {}, {}                           # toppe in libreria: origine -> [toppe], toppa -> origine
 TOLTI = set()                                           # indici eliminati (cestino) o con il file sparito
@@ -102,6 +142,14 @@ if not FIGLIO:
     TELAIO = json.loads(_t.split("const TELAIO=", 1)[1].split(";", 1)[0])
     DATI = json.loads(_t.split("const DATI=", 1)[1].rstrip().rstrip(";"))
     N_DATIJS = len(DATI)                                    # le impronte di clip.npy coprono solo questi
+    # disegni rinominati dalla scheda: dati.js non si riscrive (è enorme), qui il percorso nuovo
+    try:
+        _rin = json.load(open(os.path.join(CAT, "rinominati.json"), encoding="utf-8"))
+        for d in DATI:
+            if d[0] in _rin:
+                d[0] = _rin[d[0]]
+    except (OSError, ValueError, TypeError):
+        pass
     # temi assegnati guardando l'immagine (smista_varie.py): solo nel catalogo, i file restano in VARIE
     try:
         _auto = json.load(open(os.path.join(CAT, "temi_auto.json"), encoding="utf-8"))
@@ -154,6 +202,14 @@ if not FIGLIO:
     with open(os.path.join(CAT, "ordine_extra.txt.tmp"), "w", encoding="utf-8") as _fh:
         _fh.write("".join(_d[0] + "\n" for _d in DATI[N_DATIJS:]))
     os.replace(os.path.join(CAT, "ordine_extra.txt.tmp"), os.path.join(CAT, "ordine_extra.txt"))
+    # disegni con i blocchi di colore cambiati nella scheda (uniti o tolti): misure, colori e punti nuovi
+    try:
+        _vm = json.load(open(os.path.join(CAT, "voci_modificate.json"), encoding="utf-8"))
+        for d in DATI:
+            if d[0] in _vm and len(d) > 7:
+                d[2], d[3], d[4], d[5], d[7] = _vm[d[0]]
+    except (OSError, ValueError, TypeError):
+        pass
     # versioni dei colori di un disegno («Scarta ma prendi i suoi colori», poi si sceglie nella scheda): il file
     # ha già i colori di quella attiva, qui solo la sequenza per miniature e fili (dati.js non si riscrive)
     try:
@@ -327,6 +383,13 @@ RACCOLTE = {k: list(v) for k, v in STATO.get("raccolte", {}).items()}  # nome ->
 SFONDI = dict(STATO.get("sfondi", {}))           # percorso -> "#rrggbb": stoffa scelta per il disegno (anteprime)
 PROVENIENZE = dict(STATO.get("provenienze", {}))  # percorso -> {pagina, titolo, descrizione, sito}: scaricato da lì
 DIARIO = STATO.get("diario", [])                                      # [{id, percorso, data, su, note, foto}]
+# nome mostrato al posto di quello del file (i file comprati/scaricati non si rinominano: spesso sono parti di una
+# serie, Wo312..Wo327, e il nome del file serve a ritrovarli). La ricerca trova sia l'alias sia il nome del file
+ALIAS = dict(STATO.get("alias", {}))                                  # percorso -> nome
+for _p, _n in ALIAS.items():
+    if _p in IDX:
+        NOMI[IDX[_p]] = _n
+        LOW[IDX[_p]] = (_p + " " + _n).lower()
 _stato_lock = threading.Lock()
 
 # ---------------- fili: più kit, ogni colore del disegno -> filo più vicino tra TUTTI quelli che ho ----------------
@@ -384,7 +447,7 @@ def salva_stato():
     with _stato_lock:
         dati = {k: sorted(v) for k, v in SET.items()}
         dati.update(kit=KIT, posseduti=sorted(POSS), raccolte=RACCOLTE, diario=DIARIO, telai=TELAI, sfondi=SFONDI,
-                    provenienze=PROVENIENZE)
+                    provenienze=PROVENIENZE, alias=ALIAS)
         tmp = F_STATO + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(dati, fh, ensure_ascii=False)
@@ -510,7 +573,7 @@ def minuti(d):
 
 def voce(i, score=None):
     d = DATI[i]
-    return {"i": i, "nome": NOMI[i], "tema": d[1], "autore": AUTORE[i], "raccolta": AUT.raccolta(d[0]), "w": d[2], "h": d[3], "col": d[4], "punti": d[5],
+    return {"i": i, "nome": NOMI[i], "file": os.path.splitext(os.path.basename(d[0]))[0] if d[0] in ALIAS else "", "tema": d[1], "autore": AUTORE[i], "raccolta": AUT.raccolta(d[0]), "w": d[2], "h": d[3], "col": d[4], "punti": d[5],
             "fmt": d[6], "entra": entra(d), "min": minuti(d), "pref": d[0] in SET["pref"],
             "ric": d[0] in SET["ric"], "score": score, "tel": telaio_min(d[2], d[3]),
             "mancano": mancano(i), "nvar": len(GRUPPO[VAR[i]]) if i in VAR else 0, "foto": foto_diario(d[0]),
@@ -669,6 +732,55 @@ def leggi_scalato(i, scala=1.0):
     if abs(scala - 1) > 1e-3:
         pat.stitches = [[x * scala, y * scala, c] for x, y, c in pat.stitches]
     return pat
+
+
+_CROCE = {}
+
+
+def e_croce(i):
+    """True se il disegno è fatto a punto croce (croci su una griglia): la scheda offre «Stampa lo schema»."""
+    if i not in _CROCE:
+        import punto_croce as PC
+        try:
+            _CROCE[i] = PC.da_ricamo(leggi_scalato(i)) is not None
+        except Exception:
+            _CROCE[i] = False
+    return _CROCE[i]
+
+
+def foglio_posiziona(i, p):
+    """PDF da stampare a misura reale: disegno, centro, assi, telaio scelto nella scheda (girato come nel file)."""
+    import posiziona as POS
+    if not 0 <= i < len(DATI) or i in TOLTI:
+        raise ValueError("disegno non trovato")
+    sc = max(0.3, min(3.0, float(p.get("scala") or 100) / 100))
+    pat = leggi_scalato(i, sc)
+    w, h = DATI[i][2] * sc, DATI[i][3] * sc
+    try:
+        k = int(p.get("tel", -1))
+    except ValueError:
+        k = -1
+    if not 0 <= k < len(TELAI):
+        k = telaio_min(w, h)
+    tel, gira, stato = None, False, None
+    if 0 <= k < len(TELAI):
+        t = TELAI[k]
+        s = sta(w, h, t)
+        gira = s == 1 or (s is None and (w > h) != (t[0] > t[1]))
+        stato = tr(["Entra", "Entra ruotato di 90°"][s]) if s is not None else tr("Non entra")
+        tel = (t[0], t[1])
+    return POS.foglio(pat, titolo=NOMI[i], telaio=tel, gira=gira, stato=stato, colori=leggi_col(p.get("col")), tr=tr)
+
+
+def schema_ricamo(i):
+    """PDF dello schema a punto croce di un disegno della libreria (griglia ricavata dai punti del file)."""
+    import punto_croce as PC
+    r = PC.da_ricamo(leggi_scalato(i))
+    if not r:
+        raise ValueError("questo disegno non è fatto a punto croce")
+    buf = io.BytesIO()                                  # PIL scrive il PDF anche in memoria
+    PC.schema_a4(r[0], r[1], buf, titolo=NOMI[i])
+    return buf.getvalue()
 
 
 def _col_sostituiti(pat, col):
@@ -1887,6 +1999,36 @@ def digit_idoneita(body):
     return v
 
 
+def digit_schema(did):
+    """Schema da stampare per il punto croce a mano (griglia con simboli, legenda DMC, misure su Aida) dalla bozza,
+    senza salvarla né metterla in libreria. PDF tenuto nella cartella della bozza finché la prova non cambia."""
+    import digitalizza as DG
+    import punto_croce as PC
+    d = _bozza_dir(did)
+    vec = _bozza_info(did)
+    alt = float(vec["alt_mm"])
+    chiave = json.dumps([vec.get("data"), round(alt, 1), CROCE_CELLA, vec.get("scelte") or []])
+    f_pdf, f_k = os.path.join(d, "schema.pdf"), os.path.join(d, "schema.chiave")
+    try:
+        if open(f_k, encoding="utf-8").read() == chiave and os.path.isfile(f_pdf):
+            return open(f_pdf, "rb").read()
+    except OSError:
+        pass
+    sorg = next(os.path.join(d, f) for f in os.listdir(d) if f.startswith("immagine."))
+    misura = vec.get("misura") or {}
+    semp = (alt < misura.get("min", 0)) if vec.get("semplifica") is None else bool(vec["semplifica"])
+    with _DIGIT_LOCK:
+        A = DG.analizza(sorg, alt, max_colori=vec["max_colori"], forzati=vec.get("forzati") or {}, marca=None,
+                        esclusi=vec.get("esclusi") or [], semantica=vec.get("semantica") or [], semplifica=semp)
+        R = PC.griglia(A, CROCE_CELLA, vec.get("scelte") or [], "morbido")
+        if not R:
+            raise ValueError("questo disegno non si presta al punto croce a questa misura")
+        PC.schema_a4(R, A, f_pdf, titolo=vec.get("nome") or "")
+    with open(f_k, "w", encoding="utf-8") as fh:
+        fh.write(chiave)
+    return open(f_pdf, "rb").read()
+
+
 def _tipi_zona(A, DG):
     """Per la pagina: un punto dentro ogni zona (frazioni dell'immagine ORIGINALE) col punto usato, l'angolo e
     la scelta a mano: serve al menu «punto per zona» (passo 30)."""
@@ -2207,7 +2349,23 @@ def digit_conferma(body):
     info = _da_fatta(body["id"])
     cart = os.path.join(OUT, DIG_TEMA)
     os.makedirs(cart, exist_ok=True)
-    base = info["nome"]
+    base = NOMIA.nome_pulito(body.get("nome")) or NOMIA.nome_pulito(info["nome"]) or "Ricamo"
+    if not body.get("nome") and NOMIA.brutto(base):    # «Immagine ChatGPT 1 dic…»: nome dal soggetto dell'immagine
+        try:
+            from PIL import Image
+            img = os.path.join(d, "immagine.png")
+            if os.path.exists(img):
+                s = []
+                if ha_ai():
+                    try:
+                        s = NOMIA.nomi_ai(Image.open(img), CFG.get("lingua") or "it", 1)
+                    except Exception as ex:
+                        print("nome DeepSeek:", ex)
+                s = s or NOMIA.suggerisci(emb_immagine(Image.open(img)), emb_testo, CAT, CFG.get("lingua") or "it", 1)
+                if s:
+                    base = _con_stile(s[0], info.get("stile"))
+        except Exception as ex:
+            print("nome suggerito:", ex)
     rel = os.path.join(DIG_TEMA, base + ".pes")
     n = 2
     while os.path.exists(os.path.join(OUT, rel)):
@@ -2239,7 +2397,7 @@ def digit_conferma(body):
         json.dump(info, fh, ensure_ascii=False)
     os.makedirs(os.path.join(DIG_DIR, "confermati"), exist_ok=True)
     shutil.move(d, os.path.join(DIG_DIR, "confermati", body["id"]))
-    return {"i": i, "percorso": rel}
+    return {"i": i, "percorso": rel, "nome": os.path.splitext(os.path.basename(rel))[0]}
 
 
 # ---------------- importazione di disegni nuovi (trascinati, da una cartella, da un link) ----------------
@@ -2551,8 +2709,9 @@ def _imp_lavoratore():
                         if os.path.isfile(c):
                             files.append((os.path.splitext(val[1])[0] + ".rgb", open(c, "rb").read()))
                             break
-                if not val[0].lower().endswith(".zip") and                         os.path.dirname(os.path.abspath(val[0])) not in (os.path.abspath(IMP_CODA_DIR), os.path.abspath(cartella_download())):
-                    # (la cartella Download è un miscuglio: le sue immagini e i suoi PDF non sono del disegno)
+                if not val[0].lower().endswith(".zip") and                         os.path.dirname(os.path.abspath(val[0])) not in (os.path.abspath(IMP_CODA_DIR), os.path.abspath(cartella_download()), os.path.abspath(ESEMPI_DIR)):
+                    # (la cartella Download è un miscuglio: le sue immagini e i suoi PDF non sono del disegno;
+                    # gli esempi stanno accanto ai file del programma)
                     # disegno preso da una cartella: allegati della sua cartella (o di quella sopra), con lo stesso
                     # percorso relativo del disegno così assegna_allegati li abbina
                     pref = "/".join(x for x in val[1].replace("\\", "/").split("/")[:-1] if x)
@@ -3106,6 +3265,413 @@ def colori_scegli(body):
 
 _COL_LOCK = threading.Lock()
 
+# ---- blocchi di colore: unire i colori uguali (meno cambi di filo), togliere un blocco, rimettere il file com'era ----
+VOCI_MOD_F = os.path.join(CAT, "voci_modificate.json")    # {percorso: [w, h, colori, punti, ext, seq]} dopo i cambi
+_BLOCCHI = {}
+
+
+def _voci_mod():
+    try:
+        return json.load(open(VOCI_MOD_F, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _voci_mod_salva(vm):
+    with open(VOCI_MOD_F + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(vm, fh, ensure_ascii=False)
+    os.replace(VOCI_MOD_F + ".tmp", VOCI_MOD_F)
+
+
+def _voce_da(pat):
+    """[w, h, colori, punti, seq] di un disegno appena riscritto."""
+    import colori_blocchi as CB
+    x0, y0, x1, y1 = pat.bounds()
+    seq = ["#%06x" % ((t.color if t is not None and t.color is not None else 0x333333) & 0xFFFFFF)
+           for _s, t in pat.get_as_colorblocks()]
+    return [round((x1 - x0) / 10, 1), round((y1 - y0) / 10, 1), len(seq), CB.conta_punti(pat), seq[:40]]
+
+
+def _dopo_riscrittura(i, pat, mod):
+    rel = DATI[i][0]
+    w, h, nc, np_, seq = _voce_da(pat)
+    DATI[i][2], DATI[i][3], DATI[i][4], DATI[i][5] = w, h, nc, np_
+    DATI[i][7] = seq
+    vm = _voci_mod()
+    if mod:
+        vm[rel] = [w, h, nc, np_, seq]
+    else:
+        vm.pop(rel, None)
+    _voci_mod_salva(vm)
+    for c in (_BLOCCHI, _SALTI, _ANALISI, _CROCE):
+        c.pop(i, None)
+    prepara_colori()
+    calcola_fili()
+    _miniature_nuove(i, rel)
+
+
+def _bk_blocchi(i):
+    rel = DATI[i][0]
+    bk = os.path.join(CAT, "colori_backup")
+    return os.path.join(bk, f"{i}_{os.path.basename(rel)}"), os.path.join(bk, f"{i}_{os.path.basename(rel)}.versioni.json")
+
+
+def blocchi_info(i):
+    """Per la scheda: quanti cambi di filo ha e quanti ne avrebbe unendo i colori uguali."""
+    if i in _BLOCCHI:
+        return _BLOCCHI[i]
+    import pyembroidery
+    import colori_blocchi as CB
+    rel = DATI[i][0]
+    r = {"scrivibile": os.path.splitext(rel)[1].lower() in COL_SCRIVIBILI, "modificato": rel in _voci_mod(),
+         "applicazione": False, "blocchi": 0, "dopo": 0}
+    pat = pyembroidery.read(os.path.join(OUT, rel))
+    if pat is not None:
+        n = len(CB.blocchi(pat))
+        r["blocchi"] = r["dopo"] = n
+        dopo = len(CB.piano_unione(pat, _chiavi_blocchi(rel, n)))
+        if dopo < n and CB.applicazione(pat, rel):      # (l'avviso solo se ci sarebbe qualcosa da unire)
+            r["applicazione"] = True
+        else:
+            r["dopo"] = dopo
+    _BLOCCHI[i] = r
+    return r
+
+
+def _chiavi_blocchi(rel, n):
+    """Due blocchi si uniscono solo se hanno lo stesso colore in TUTTE le versioni dei colori del disegno."""
+    v = _col_var().get(rel)
+    if not v or any(len(x["fili"]) != n for x in v["var"]):
+        return None
+    return [tuple(x["fili"][k][0] for x in v["var"]) for k in range(n)]
+
+
+# ---------------- rinominare un disegno (a mano o col nome suggerito guardando l'immagine) ----------------
+import nomi_auto as NOMIA  # noqa: E402
+F_RINOMINATI = os.path.join(CAT, "rinominati.json")
+_RIN_LOCK = threading.Lock()
+# file del catalogo che tengono il percorso del disegno (letti ogni volta o all'avvio): lì si cambia il percorso
+_RIN_FILE = ["digitalizzati.json", "importati.json", "patch.json", "ordine_extra.txt", "temi_auto.json",
+             "colori_varianti.json", "voci_modificate.json", "varianti.json", "esempi.json", "eliminati.json",
+             "importati_sorgenti.json", "clip_extra.json"]
+
+
+def _sostituisci(o, vecchio, nuovo):
+    """Copia di o (JSON) con ogni stringa (anche chiave) uguale a vecchio cambiata in nuovo."""
+    if isinstance(o, str):
+        return nuovo if o == vecchio else o
+    if isinstance(o, list):
+        return [_sostituisci(x, vecchio, nuovo) for x in o]
+    if isinstance(o, dict):
+        return {(nuovo if k == vecchio else k): _sostituisci(v, vecchio, nuovo) for k, v in o.items()}
+    return o
+
+
+def _rin_file(f, vecchio, nuovo):
+    if not os.path.isfile(f):
+        return
+    try:
+        if f.endswith(".txt"):
+            t = open(f, encoding="utf-8").read().splitlines()
+            if vecchio not in t:
+                return
+            testo = "".join((nuovo if r == vecchio else r) + "\n" for r in t)
+        else:
+            o = json.load(open(f, encoding="utf-8"))
+            n = _sostituisci(o, vecchio, nuovo)
+            if n == o:
+                return
+            testo = json.dumps(n, ensure_ascii=False)
+        with open(f + ".tmp", "w", encoding="utf-8") as fh:
+            fh.write(testo)
+        os.replace(f + ".tmp", f)
+    except (OSError, ValueError) as e:
+        print("rinomina:", f, e)
+
+
+class NomeUsato(ValueError):
+    pass
+
+
+def proprio(rel):
+    """Disegno fatto dall'utente con OpenHoop (digitalizzato, toppa): il file si può rinominare davvero."""
+    return rel.startswith(DIG_TEMA + os.sep) or rel.startswith(DIG_TEMA + "/") or rel in PATCH_ORIG
+
+
+def rinomina(body):
+    """{i, nome}. Disegni fatti con OpenHoop: il file cambia nome (stessa cartella, stessa estensione) e il catalogo
+    lo segue dappertutto (raccolte, preferiti, diario, stoffa, colori, esempi, ricerca). Gli altri: solo il nome
+    mostrato (alias), il file resta com'è; nome vuoto = torna il nome del file. Il numero del disegno non cambia."""
+    i = int(body["i"])
+    if not 0 <= i < len(DATI) or i in TOLTI:
+        raise ValueError(tr("disegno non trovato"))
+    nome = NOMIA.nome_pulito(body.get("nome"))
+    rel = DATI[i][0]
+    if not proprio(rel):
+        base = os.path.splitext(os.path.basename(rel))[0]
+        if not nome or nome == base:
+            ALIAS.pop(rel, None)
+            NOMI[i], LOW[i] = base, rel.lower()
+        else:
+            ALIAS[rel] = nome
+            NOMI[i], LOW[i] = nome, (rel + " " + nome).lower()
+        salva_stato()
+        return {"i": i, "percorso": rel, "nome": NOMI[i], "alias": rel in ALIAS, "file": base}
+    if not nome:
+        raise ValueError(tr("Scrivi un nome"))
+    with _RIN_LOCK:
+        vecchio = DATI[i][0]
+        cart, base = os.path.split(vecchio)
+        ext = os.path.splitext(base)[1]
+        nuovo = os.path.join(cart, nome + ext)
+        if nuovo == vecchio:
+            return {"i": i, "percorso": vecchio, "nome": nome}
+        src, dst = os.path.join(OUT, vecchio), os.path.join(OUT, nuovo)
+        if os.path.normcase(nuovo) != os.path.normcase(vecchio) and (os.path.exists(dst) or nuovo in IDX):
+            raise NomeUsato(tr("C'è già un disegno con questo nome in questa raccolta"))
+        f_conf, inf_conf = _conf_di(vecchio)            # la conferma del digitalizzatore segue il disegno
+        os.replace(src, dst)                            # anche solo maiuscole/minuscole: Windows lo permette
+        if f_conf:
+            inf_conf.update(percorso=nuovo, nome=nome)
+            with open(f_conf + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(inf_conf, fh, ensure_ascii=False)
+            os.replace(f_conf + ".tmp", f_conf)
+        stampa = os.path.join(OUT, cart, os.path.splitext(base)[0] + " - stampa.png")   # immagine da stampare
+        if os.path.exists(stampa):
+            try:
+                os.replace(stampa, os.path.join(OUT, cart, nome + " - stampa.png"))
+            except OSError:
+                pass
+        # in memoria
+        DATI[i][0] = nuovo
+        IDX.pop(vecchio, None)
+        IDX[nuovo] = i
+        LOW[i] = nuovo.lower()
+        NOMI[i] = nome
+        AUTORE[i] = AUT.autore_di(nuovo)
+        k0, k1 = chiave_serie(vecchio), chiave_serie(nuovo)
+        if k0 != k1:
+            if i in SERIE.get(k0, []):
+                SERIE[k0].remove(i)
+            SERIE.setdefault(k1, []).append(i)
+        for k in ("pref", "ric"):
+            if vecchio in SET[k]:
+                SET[k].discard(vecchio)
+                SET[k].add(nuovo)
+        for n in RACCOLTE:
+            RACCOLTE[n] = [nuovo if x == vecchio else x for x in RACCOLTE[n]]
+        ALIAS.pop(vecchio, None)
+        for dz in (SFONDI, PROVENIENZE):
+            if vecchio in dz:
+                dz[nuovo] = dz.pop(vecchio)
+        for v in DIARIO:
+            if v.get("percorso") == vecchio:
+                v["percorso"] = nuovo
+        if vecchio in PATCH_DI:
+            PATCH_DI[nuovo] = PATCH_DI.pop(vecchio)
+            for t in PATCH_DI[nuovo]:
+                PATCH_ORIG[t] = nuovo
+        if vecchio in PATCH_ORIG:
+            o = PATCH_ORIG.pop(vecchio)
+            PATCH_ORIG[nuovo] = o
+            PATCH_DI[o] = [nuovo if x == vecchio else x for x in PATCH_DI.get(o, [])]
+        # sul disco
+        for f in _RIN_FILE:
+            _rin_file(os.path.join(CAT, f), vecchio, nuovo)
+        conf = os.path.join(DIG_DIR, "confermati")
+        if os.path.isdir(conf):
+            for b in os.listdir(conf):
+                _rin_file(os.path.join(conf, b, "info.json"), vecchio, nuovo)
+        try:
+            rin = json.load(open(F_RINOMINATI, encoding="utf-8"))
+        except (OSError, ValueError):
+            rin = {}
+        orig = next((k for k, v in rin.items() if v == vecchio), vecchio)   # rinominato di nuovo: dal nome di dati.js
+        rin.pop(orig, None)
+        if i < N_DATIJS and orig != nuovo:
+            rin[orig] = nuovo
+        with open(F_RINOMINATI + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(rin, fh, ensure_ascii=False)
+        os.replace(F_RINOMINATI + ".tmp", F_RINOMINATI)
+    salva_stato()
+    _CT.clear()
+    _CONTEGGI.clear()
+    return {"i": i, "percorso": nuovo, "nome": nome, "alias": False, "file": nome}
+
+
+def _emb_di(i):
+    """Impronta SigLIP del disegno: quella già calcolata per la ricerca, se no dalla miniatura."""
+    if EMB is not None and i < _n_emb and float(np.abs(EMB[i]).sum()) > 0:
+        return EMB[i]
+    from PIL import Image
+    for sub in ("img_hd", "img"):
+        f = os.path.join(CAT, sub, f"{i}.webp")
+        if os.path.exists(f):
+            return emb_immagine(Image.open(f))
+    miniatura_hd(i)
+    f = os.path.join(CAT, "img_hd", f"{i}.webp")
+    return emb_immagine(Image.open(f)) if os.path.exists(f) else None
+
+
+def _conf_di(rel):
+    """(file info.json, info) della conferma del digitalizzatore da cui è nato il disegno, o (None, None)."""
+    conf = os.path.join(DIG_DIR, "confermati")
+    if not rel.startswith(DIG_TEMA) or not os.path.isdir(conf):
+        return None, None
+    for b in os.listdir(conf):
+        f = os.path.join(conf, b, "info.json")
+        try:
+            inf = json.load(open(f, encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if inf.get("percorso") == rel or (not inf.get("percorso")      # versioni vecchie: senza percorso
+                                         and inf.get("nome") == os.path.splitext(os.path.basename(rel))[0]):
+            return f, inf
+    return None, None
+
+
+def _stile_dig(rel):
+    """Stile del digitalizzatore con cui è nato il disegno, se c'è."""
+    return (_conf_di(rel)[1] or {}).get("stile")
+
+
+_STILE_NOME = {"linee": "{} a linee colorate", "tratti": "{} a tratti a mano", "schizzo": "{} a pittura ad ago",
+               "croce": "{} a punto croce", "redwork": "{} redwork"}
+
+
+def _con_stile(n, stile):
+    return tr(_STILE_NOME[stile]).replace("{}", n) if stile in _STILE_NOME else n
+
+
+def nomi_suggeriti(i, quanti=3):
+    """Nomi proposti per il disegno i: soggetto riconosciuto (+ stile del digitalizzatore)."""
+    try:
+        e = _emb_di(i)
+    except Exception as ex:                             # SigLIP non installato / niente GPU né memoria
+        print("nomi suggeriti:", ex)
+        return []
+    l = CFG.get("lingua") or "it"
+    st = _stile_dig(DATI[i][0])
+    return [_con_stile(n, st) for n in NOMIA.suggerisci(e, emb_testo, CAT, l, quanti)]
+
+
+def _img_di(i):
+    from PIL import Image
+    f = os.path.join(CAT, "img_hd", f"{i}.webp")
+    if not os.path.exists(f):
+        miniatura_hd(i)
+    return Image.open(f) if os.path.exists(f) else None
+
+
+def nomi_ai(i):
+    """Nomi chiesti a DeepSeek (solo con la chiave nelle Impostazioni); per i disegni fatti col digitalizzatore
+    con lo stile in fondo. Errori (rete, chiave sbagliata): lista vuota, restano quelli locali."""
+    try:
+        st = _stile_dig(DATI[i][0])
+        return [_con_stile(n, st) for n in NOMIA.nomi_ai(_img_di(i), CFG.get("lingua") or "it")]
+    except Exception as ex:
+        print("nomi DeepSeek:", ex)
+        return []
+
+
+def ha_ai():
+    try:
+        return bool(__import__("aiuto_ai").chiave())
+    except Exception:
+        return False
+
+
+def senza_nome():
+    """Disegni il cui nome non dice niente (Immagine ChatGPT…, IMG_1234…) con il nome proposto."""
+    out = []
+    for i, d in enumerate(DATI):
+        if i in TOLTI or not NOMIA.brutto(NOMI[i]):
+            continue
+        out.append(i)
+    # prima i disegni fatti con OpenHoop, poi i nomi fatti dai programmi (Immagine ChatGPT…, IMG_1234), per ultimi i
+    # soli numeri (spesso codici del negozio)
+    out.sort(key=lambda i: (not proprio(DATI[i][0]), bool(re.fullmatch(r"[\d\s_\-.,()]+", NOMI[i]))))
+    return out
+
+
+def blocchi_cambia(body):
+    import pyembroidery
+    import colori_blocchi as CB
+    i = int(body.get("i", -1))
+    if not 0 <= i < len(DATI) or i in TOLTI:
+        raise ValueError("disegno non trovato")
+    rel, az = DATI[i][0], body.get("azione")
+    full = os.path.join(OUT, rel)
+    ext = os.path.splitext(rel)[1].lower()
+    copia, copia_v = _bk_blocchi(i)
+    with _COL_LOCK:
+        if az == "ripristina":
+            if not os.path.exists(copia):
+                raise ValueError("non c'è il file com'era prima")
+            shutil.copy2(copia, full + ".tmp" + ext)
+            os.replace(full + ".tmp" + ext, full)
+            cv = _col_var()
+            try:
+                vv = json.load(open(copia_v, encoding="utf-8"))
+            except (OSError, ValueError):
+                vv = None
+            if vv:
+                cv[rel] = vv
+            else:
+                cv.pop(rel, None)
+            _col_var_salva(cv)
+            pat = pyembroidery.read(full)
+            if vv and vv.get("attiva"):                      # la copia ha i colori originali: si rimette la versione scelta
+                try:
+                    _scrivi_fili(i, vv["var"][vv["attiva"]]["fili"])
+                    pat = pyembroidery.read(full)
+                except (ValueError, IndexError, KeyError):
+                    pass
+            _dopo_riscrittura(i, pat, False)
+            return blocchi_info(i)
+        if ext not in COL_SCRIVIBILI:
+            raise ValueError(f"i file {ext} non so riscriverli")
+        pat = pyembroidery.read(full)
+        if pat is None:
+            raise ValueError("non riesco a leggere il file")
+        n = len(CB.blocchi(pat))
+        if az == "unisci":
+            if CB.applicazione(pat, rel):
+                raise ValueError("sembra un'applicazione: le fermate fra i colori servono, non le tocco")
+            gruppi = CB.piano_unione(pat, _chiavi_blocchi(rel, n))
+            if len(gruppi) == n:
+                raise ValueError("non c'è niente da unire senza cambiare il ricamo")
+        elif az == "togli":
+            k = int(body.get("k", -1))
+            if not 0 <= k < n:
+                raise ValueError("colore non trovato")
+            if n < 2:
+                raise ValueError("è l'unico colore del disegno")
+            gruppi = [[j] for j in range(n) if j != k]
+        else:
+            raise ValueError("azione sconosciuta")
+        nuovo = CB.riscrivi(pat, gruppi)
+        os.makedirs(os.path.dirname(copia), exist_ok=True)
+        if not os.path.exists(copia):                       # la prima versione del file resta sempre
+            shutil.copy2(full, copia)
+        cv = _col_var()
+        v = cv.get(rel)
+        if rel not in _voci_mod():                          # primo cambio dei blocchi: versioni dei colori di adesso
+            with open(copia_v, "w", encoding="utf-8") as fh:
+                json.dump(v, fh, ensure_ascii=False)
+        if v:
+            for x in v["var"]:
+                x["fili"] = [x["fili"][g[0]] for g in gruppi if g[0] < len(x["fili"])]
+            _col_var_salva(cv)
+        tmp = full + ".tmp" + ext
+        if ext == ".pes":
+            pyembroidery.write_pes(nuovo, tmp, {"pes version": 6})
+        else:
+            pyembroidery.write(nuovo, tmp)
+        os.replace(tmp, full)
+        _dopo_riscrittura(i, pyembroidery.read(full), True)
+    return blocchi_info(i)
+
 
 def imp_prendi_colori(body):
     """Il disegno importato è un doppione con altri colori: il file del catalogo prende i suoi colori (stesse forme,
@@ -3257,6 +3823,112 @@ def _scaricato_in_libreria(f):
     if i0 is not None and telaio_min(DATI[i0][2], DATI[i0][3]) < 0:
         fuori = f"{DATI[i0][2]:.0f} × {DATI[i0][3]:.0f} mm"
     return {"esito": "messi" if fatti else "errore", "i": i0, "messi": len(fatti), "fuori": fuori}
+
+
+ESEMPI_DIR = os.path.join(QUI, "esempi")                 # disegni di esempio fatti da OpenHoop (strumenti/crea_esempi.py)
+_ESEMPI = {"attivo": False, "errore": ""}
+
+
+def _racc_esempi():
+    return tr("Esempi di OpenHoop")
+
+
+def _esempi_messi():
+    """Percorsi degli esempi in libreria (file a parte: il nome della raccolta cambia con la lingua)."""
+    try:
+        l = json.load(open(os.path.join(CAT, "esempi.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        l = []
+    return [r for r in l if r in IDX and IDX[r] not in TOLTI]
+
+
+def _esempi_salva(l):
+    with open(os.path.join(CAT, "esempi.json"), "w", encoding="utf-8") as fh:
+        json.dump(l, fh, ensure_ascii=False)
+
+
+def esempi_stato():
+    file = sorted(f for f in os.listdir(ESEMPI_DIR) if f.lower().endswith(".pes")) if os.path.isdir(ESEMPI_DIR) else []
+    messi = _esempi_messi()
+    return {"disponibili": len(file), "in_libreria": len(messi), "attivo": _ESEMPI["attivo"], "errore": _ESEMPI["errore"],
+            "raccolta": _racc_esempi()}
+
+
+def _esempi_lavora():
+    try:
+        fonte = "Esempi OpenHoop"
+        import hashlib
+        file = sorted(f for f in os.listdir(ESEMPI_DIR) if f.lower().endswith(".pes"))
+        sorg, gia = _imp_sorgenti(), []               # già in libreria (l'importazione li salterebbe): si ritrovano
+        for f in list(file):
+            sha = hashlib.sha1(open(os.path.join(ESEMPI_DIR, f), "rb").read()).hexdigest()
+            if sorg.get(sha) not in (None, "scartato") and _gia_importato(sorg, sha):
+                gia.append(sorg[sha])
+                file.remove(f)
+        if file:
+            imp_accoda([("percorso", (os.path.join(ESEMPI_DIR, f), f, False), fonte) for f in file])
+        t0 = time.time()
+        while file and time.time() - t0 < 600:
+            time.sleep(1)
+            with _IMP_LOCK:
+                occupato = any(v[2] == fonte for v in _IMP_CODA) or (_IMP_CORRENTE[0] or (0, 0, ""))[2] == fonte
+            if not occupato:
+                break
+        miei = [b for b in _imp_carica() if b.get("fonte") == fonte] if file else []
+        try:                                        # tema di ogni esempio (quello proposto dall'immagine sbaglia)
+            temi = json.load(open(os.path.join(ESEMPI_DIR, "temi.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            temi = {}
+        voci = [{"id": b["id"], "raccolta": _racc_esempi(), "tema": temi.get(b.get("nome"), "")}
+                for b in miei if not b.get("doppione") and not b.get("doppio_di")]
+        altri = [b["id"] for b in miei if b.get("doppione") or b.get("doppio_di")]
+        fatti = []
+        if voci:
+            while _CONF["attivo"]:
+                time.sleep(1)
+            with _IMP_LOCK:
+                _CONF.update(attivo=True, fatti=0, totale=len(voci), errori=[], messi=0)
+            try:
+                fatti = imp_conferma({"voci": voci}).get("fatti") or []
+            finally:
+                _CONF["attivo"] = False
+        if altri:
+            imp_scarta({"ids": altri, "ricorda": False})
+        # nella raccolta «Esempi di OpenHoop», anche quelli che erano già in libreria
+        rel = gia + [x["percorso"] for x in fatti]
+        for b in miei:
+            j = (b.get("doppione") or {}).get("i") if isinstance(b.get("doppione"), dict) else None
+            if j is not None and 0 <= j < len(DATI) and j not in TOLTI:
+                rel.append(DATI[j][0])
+        messi = _esempi_messi()
+        _esempi_salva(messi + [r for r in rel if r not in messi])
+        l = RACCOLTE.setdefault(_racc_esempi(), [])
+        l += [r for r in rel if r not in l]
+        salva_stato()
+        _CT.clear()
+    except Exception as e:
+        _ESEMPI["errore"] = str(e)[:200]
+    finally:
+        _ESEMPI["attivo"] = False
+
+
+def esempi_azione(body):
+    if body.get("azione") == "aggiungi":
+        if _ESEMPI["attivo"]:
+            raise ValueError("li sto già aggiungendo")
+        if _sistema_in_corso():
+            raise ValueError("sto sistemando la libreria: aspetta che finisca")
+        _ESEMPI.update(attivo=True, errore="")
+        threading.Thread(target=_esempi_lavora, daemon=True).start()
+    elif body.get("azione") == "togli":
+        elimina([IDX[r] for r in _esempi_messi()])
+        _esempi_salva([])
+        if not RACCOLTE.get(_racc_esempi()):
+            RACCOLTE.pop(_racc_esempi(), None)
+        salva_stato()
+    else:
+        raise ValueError("azione sconosciuta")
+    return esempi_stato()
 
 
 def _provenienza(f, percorsi):
@@ -4059,6 +4731,8 @@ class H(BaseHTTPRequestHandler):
                 i = int(p["i"])
                 v = voce(i)
                 v["salti"], v["tagli"] = salti_tagli(i)
+                v["proprio"] = proprio(DATI[i][0])                 # fatto con OpenHoop: «Rinomina» cambia il file
+                v["croce"] = e_croce(i)                       # punto croce: si può stampare lo schema per farlo a mano
                 v["taglia_salti"] = bool(CFG.get("taglia_salti"))  # la macchina li taglia: niente «tagli a mano»
                 v["patch"] = [{"i": IDX[r], "nome": NOMI[IDX[r]]} for r in PATCH_DI.get(DATI[i][0], [])
                               if r in IDX and IDX[r] not in TOLTI]
@@ -4205,9 +4879,35 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/digit/([0-9a-f]+)/(ricamo|analisi)\.webp", u.path)
             if m:
                 return self._send(200, open(os.path.join(_bozza_dir(m.group(1)), m.group(2) + ".webp"), "rb").read(), "image/webp")
+            if u.path == "/api/posiziona.pdf":                      # foglio a misura reale per centrare la stoffa
+                i = int(p["i"])
+                return self._send(200, foglio_posiziona(i, p), "application/pdf",
+                                  extra={"Content-Disposition": TEL.nome_scaricato(NOMI[i] + " - " + tr("foglio di posizionamento") + ".pdf").replace("attachment", "inline", 1)})
+            if u.path == "/api/schema.pdf":                         # disegno a punto croce della libreria: schema da stampare
+                i = int(p["i"])
+                return self._send(200, schema_ricamo(i), "application/pdf",
+                                  extra={"Content-Disposition": TEL.nome_scaricato(NOMI[i] + " - schema punto croce.pdf").replace("attachment", "inline", 1)})
+            m = re.fullmatch(r"/api/digit/([0-9a-f]+)/schema\.pdf", u.path)   # punto croce a mano: si apre e si stampa
+            if m:
+                nome = (_bozza_info(m.group(1)).get("nome") or "schema") + " - schema punto croce.pdf"
+                return self._send(200, digit_schema(m.group(1)), "application/pdf",
+                                  extra={"Content-Disposition": TEL.nome_scaricato(nome).replace("attachment", "inline", 1)})
             m = re.fullmatch(r"/api/digit/([0-9a-f]+)/punti", u.path)
             if m:
                 return self._send(200, punti_sim(os.path.join(_bozza_dir(m.group(1)), "ricamo.pes")))
+            if u.path == "/api/esempi":                             # disegni di esempio: quanti, se già in libreria
+                return self._send(200, esempi_stato())
+            if u.path == "/api/nomi":                               # nomi suggeriti guardando l'immagine
+                if p.get("ai"):                                     # con la chiave DeepSeek: nomi più descrittivi
+                    return self._send(200, {"nomi": nomi_ai(int(p["i"]))})
+                return self._send(200, {"nomi": nomi_suggeriti(int(p["i"])), "ai": ha_ai()})
+            if u.path == "/api/nomi/senza":                         # disegni senza un nome vero, con la proposta
+                ids = senza_nome()
+                da, quanti = int(p.get("da", 0)), int(p.get("n", 60))
+                voci = [{"i": i, "nome": NOMI[i], "proposta": (nomi_suggeriti(i, 1) or [""])[0]} for i in ids[da:da + quanti]]
+                return self._send(200, {"totale": len(ids), "voci": voci, "ai": ha_ai()})
+            if u.path == "/api/blocchi":                            # cambi di filo e quanti unendo i colori uguali
+                return self._send(200, blocchi_info(int(p["i"])))
             if u.path == "/api/punti":                              # simulazione di un disegno del catalogo
                 return self._send(200, punti_sim(os.path.join(OUT, DATI[int(p["i"])][0])))
             m = re.fullmatch(r"/api/digit/([0-9a-f]+)/regioni\.png", u.path)
@@ -4315,6 +5015,25 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, colori_personalizza(body))
             if self.path == "/api/sfondo":                          # sfondo scelto nella scheda di un disegno
                 return self._send(200, sfondo_disegno(body))
+            if self.path == "/api/esempi":                         # {azione: aggiungi|togli}
+                return self._send(200, esempi_azione(body))
+            if self.path == "/api/rinomina":                       # {i, nome}  oppure  {voci: [{i, nome}]}
+                if "voci" not in body:
+                    return self._send(200, rinomina(body))
+                fatti, errori = [], []
+                for v in body["voci"][:500]:
+                    base = NOMIA.nome_pulito(v.get("nome"))
+                    for n in range(1, 50):                  # due «Volpe» nella stessa cartella: «Volpe 2»
+                        try:
+                            fatti.append(rinomina({"i": v["i"], "nome": base if n == 1 else f"{base} {n}"}))
+                            break
+                        except ValueError as e:
+                            if n == 49 or not isinstance(e, NomeUsato):
+                                errori.append({"i": v["i"], "errore": str(e)})
+                                break
+                return self._send(200, {"fatti": fatti, "errori": errori})
+            if self.path == "/api/blocchi":                        # {i, azione: unisci|togli|ripristina, k}
+                return self._send(200, blocchi_cambia(body))
             if self.path == "/api/colori/scegli":
                 return self._send(200, colori_scegli(body))
             if self.path in ("/api/digit/rifai", "/api/digit/scarta", "/api/digit/salva", "/api/digit/conferma", "/api/digit/ai",
@@ -4414,6 +5133,18 @@ class H(BaseHTTPRequestHandler):
             return self._send(400, {"errore": str(e)})
 
 
+class _ServerEsclusivo(ThreadingHTTPServer):
+    """La porta è solo nostra. Con SO_REUSEADDR (l'impostazione di http.server) su Windows un secondo processo può
+    mettersi in ascolto sulla STESSA porta e le richieste vanno a caso a uno dei due."""
+    allow_reuse_address = os.name != "nt"               # su Linux/Mac serve solo a riaprire subito dopo un riavvio
+
+    def server_bind(self):
+        import socket
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 if __name__ == "__main__":
     POOL = _nuovo_pool()
     prepara_colori()
@@ -4427,7 +5158,7 @@ if __name__ == "__main__":
     ASCOLTO_RETE = tel_attivo()
     for _prova_porta in range(40):                          # dopo un riavvio la porta può essere ancora occupata
         try:
-            srv = ThreadingHTTPServer(("0.0.0.0" if ASCOLTO_RETE else "127.0.0.1", PORTA), H)
+            srv = _ServerEsclusivo(("0.0.0.0" if ASCOLTO_RETE else "127.0.0.1", PORTA), H)
             break
         except OSError:
             time.sleep(0.5)
