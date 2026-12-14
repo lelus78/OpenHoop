@@ -84,7 +84,9 @@ _registro()
 _LOOP = None
 _CLIENT = {'c': None, 'utente': '', 'telefono': ''}
 _BLOCCO = threading.Lock()
-_INDICE = {'file': {}, 'ultimo': {}, 'aggiornato': 0}
+_INDICE = {'file': {}, 'ultimo': {}, 'aggiornato': 0, 'riprova': 0}
+RIPROVA = 1          # alzandolo, le anteprime da archivio fallite (anteprima_zip '') si riprovano una volta
+LIMITE_PEZZO = 120   # secondi: un pezzo di file che non arriva (DC lontano che si scollega) si salta
 _DENTRO = {}   # id file -> contenuto letto prima che l'indice venisse rifatto
 _MSG = {}   # (chat, id) -> messaggio già letto nella scansione: le anteprime si scaricano senza richiederlo
 
@@ -124,7 +126,17 @@ def carica():
         _DENTRO.update({k: x for k, x in d.get('file', {}).items()
                         if x.get('contenuto', {}).get('v') == CONTENUTO_V or x.get('anteprima_da') == 'zip'})
         d = {**d, 'file': {}}
-    _INDICE.update(file=d.get('file', {}), ultimo=d.get('ultimo', {}), aggiornato=d.get('aggiornato', 0))
+    _INDICE.update(file=d.get('file', {}), ultimo=d.get('ultimo', {}), aggiornato=d.get('aggiornato', 0),
+                   riprova=d.get('riprova', 0))
+    if _INDICE['riprova'] < RIPROVA:
+        # fino alla 1.0.19 le anteprime da zip/rar/7z usavano messaggi letti ore prima: «file reference
+        # expired» su quasi tutti, segnati come fatti. Si riprovano una volta.
+        for x in _INDICE['file'].values():
+            if x.get('anteprima_zip') == '':
+                x.pop('anteprima_zip')
+                if x.get('ricamo') == {}:
+                    x.pop('ricamo')
+        _INDICE['riprova'] = RIPROVA
     if rifare and ricalcola():          # dal registro, senza Telegram
         _DENTRO.clear()
 
@@ -798,7 +810,8 @@ def _su_fondo(im):
 
 
 def _salva_indice():
-    _scrivi_json(F_INDICE, {'versione': VERSIONE_INDICE, 'file': _INDICE['file'], 'ultimo': _INDICE['ultimo'], 'aggiornato': _INDICE['aggiornato']})
+    _scrivi_json(F_INDICE, {'versione': VERSIONE_INDICE, 'file': _INDICE['file'], 'ultimo': _INDICE['ultimo'], 'aggiornato': _INDICE['aggiornato'],
+                           'riprova': _INDICE.get('riprova', 0)})
 
 
 def scansiona(dopo=None):
@@ -958,8 +971,51 @@ BLOCCO = 131072   # Telegram: un pezzo non può scavalcare un confine di 1 MB ->
 #                  (con multipli di 4096 un terzo degli zip non si leggeva)
 
 
+async def _rinfresca(c, voci):
+    """I messaggi letti ore prima hanno il «file reference» scaduto (Telegram rifiuta il download):
+    si rileggono a gruppi di 100 prima di scaricare."""
+    per_chat = {}
+    for x in voci:
+        per_chat.setdefault(x['chat'], []).append(x['msg'])
+    for chat, ids in per_chat.items():
+        try:
+            ent = await c.get_entity(chat)
+            for i in range(0, len(ids), 100):
+                for v in await c.get_messages(ent, ids=ids[i:i + 100]):
+                    if v:
+                        _MSG[(chat, v.id)] = v
+        except Exception as e:
+            print('rinfresco messaggi', chat, e, flush=True)
+
+
+async def _a_blocchi(c, da_fare, quanti=100):
+    """Le voci a blocchi, con i messaggi riletti prima di ogni blocco (restano freschi anche nei giri lunghi)."""
+    for i in range(0, len(da_fare), quanti):
+        blocco = da_fare[i:i + quanti]
+        await _rinfresca(c, blocco)
+        for x in blocco:
+            yield x
+
+
+def _segna(x):
+    """Com'era la voce prima del tentativo: se fallisce si rimette così e si riprova al giro dopo (max 3)."""
+    return {k: x[k] for k in ('anteprima_zip', 'ricamo') if k in x}
+
+
+def _fallito(x, prima):
+    x['tentativi'] = x.get('tentativi', 0) + 1
+    if x['tentativi'] < 3:
+        for k in ('anteprima_zip', 'ricamo'):
+            x.pop(k, None)
+        x.update(prima)
+
+
 async def _pezzo(c, m, inizio, quanto):
     """Byte [inizio allineato a BLOCCO, ...) del documento: almeno quanto + lo scarto dell'allineamento."""
+    return await asyncio.wait_for(_pezzo_senza_limite(c, m, inizio, quanto), LIMITE_PEZZO)
+
+
+async def _pezzo_senza_limite(c, m, inizio, quanto):
     vero = max(0, inizio)
     inizio = vero // BLOCCO * BLOCCO
     quanto += vero - inizio
@@ -1044,8 +1100,9 @@ async def _anteprime_zip(c):
         return
     STATO.update(fase='Telegram: cerco le anteprime dentro gli zip', fatti=0, totale=len(da_fare))
     from PIL import Image
-    for x in da_fare:
+    async for x in _a_blocchi(c, da_fare):
         serve_img = 'anteprima_zip' not in x and (not x.get('miniatura') or x.get('anteprima_da') == 'file')
+        prima = _segna(x)
         x.setdefault('anteprima_zip', '')
         try:
             m = _MSG.get((x['chat'], x['msg']))
@@ -1073,7 +1130,8 @@ async def _anteprime_zip(c):
                     _su_fondo(im).save(os.path.join(DIR_MIN, nome), 'WEBP', quality=82)
                     x.update(miniatura='tg/' + nome, anteprima_da='zip', anteprima_zip=v['nome'])
         except Exception as e:
-            print('anteprima dentro zip', x['nome'], e, flush=True)
+            print('anteprima dentro zip', x['nome'], type(e).__name__, e, flush=True)
+            _fallito(x, prima)
         STATO['fatti'] += 1
         if STATO['fatti'] % 10 == 0:
             _INDICE['aggiornato'] = time.time()
@@ -1186,8 +1244,9 @@ async def _anteprime_rar7z(c):
     if not da_fare:
         return
     STATO.update(fase='Telegram: anteprime dentro rar e 7z (scarico quelli piccoli)', fatti=0, totale=len(da_fare))
-    for x in da_fare:
+    async for x in _a_blocchi(c, da_fare):
         serve_img = 'anteprima_zip' not in x and (not x.get('miniatura') or x.get('anteprima_da') == 'file')
+        prima = _segna(x)
         x.setdefault('anteprima_zip', '')
         try:
             nomi = [n for n in x['contenuto'].get('nomi', []) if ' › ' not in n]
@@ -1206,7 +1265,9 @@ async def _anteprime_rar7z(c):
             if scelte and m and m.document:
                 with tempfile.TemporaryDirectory() as td:
                     arch = os.path.join(td, 'a' + os.path.splitext(x['nome'])[1].lower())
-                    await c.download_media(m, file=arch)
+                    # limite: 2 minuti + 1 minuto ogni 5 MB (un DC lontano che si scollega non blocca tutto)
+                    await asyncio.wait_for(c.download_media(m, file=arch),
+                                           LIMITE_PEZZO + 60 * (x['byte'] // 5_000_000 + 1))
                     fuori = os.path.join(td, 'fuori')
                     os.makedirs(fuori, exist_ok=True)
                     for comando in scomp:
@@ -1236,7 +1297,9 @@ async def _anteprime_rar7z(c):
                             _su_fondo(im).save(os.path.join(DIR_MIN, nome), 'WEBP', quality=82)
                             x.update(miniatura='tg/' + nome, anteprima_da='zip', anteprima_zip=scelta)
         except Exception as e:
-            print('anteprima rar/7z', x['nome'], e, flush=True)
+            import traceback
+            print('anteprima rar/7z', x['nome'], type(e).__name__, e, traceback.format_exc(limit=-2), flush=True)
+            _fallito(x, prima)
         STATO['fatti'] += 1
         _INDICE['aggiornato'] = time.time()
         _salva_indice()
