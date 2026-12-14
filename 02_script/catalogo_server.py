@@ -4017,6 +4017,13 @@ def tg_azione(azione, b):
         return {"ok": True, "metti": _TG_METTI}
     if azione == "apri":
         return {"ok": TG.apri_in_telegram(b.get("id", ""))}
+    if azione == "trova":                                   # trova altri gruppi (in sottofondo)
+        return {"ok": TG.cerca_gruppi()}
+    if azione == "iscriviti":                               # solo col clic dell'utente
+        u = str(b.get("username", "")).strip().lstrip("@")
+        if not re.fullmatch(r"[A-Za-z0-9_]{4,64}", u):
+            raise ValueError("nome del canale non valido")
+        return {"id": TG.iscriviti(u)}
     raise ValueError("azione sconosciuta")
 
 
@@ -5053,6 +5060,8 @@ class H(BaseHTTPRequestHandler):
                 tg_confronta_avvia()
                 return self._send(200, {**TG.stato(), "metti": _TG_METTI,
                                         "confronto": {k: _TG_UG[k] for k in ("attivo", "fatti", "totale", "versione")}})
+            if u.path == "/api/telegram/trova":
+                return self._send(200, TG.CERCA)
             if u.path == "/api/telegram/gruppi":
                 return self._send(200, {"gruppi": TG.gruppi(), "scelti": TG.impostazioni()["gruppi"]})
             if u.path == "/api/telegram/file":

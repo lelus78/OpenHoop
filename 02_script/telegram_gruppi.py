@@ -9,6 +9,7 @@ Anteprima di un file = foto dello stesso album, o foto mandata vicino dalla stes
 (scaricato se piccolo, o preso dentro lo zip), o la miniatura di Telegram.
 """
 import asyncio
+import collections
 import io
 import json
 import os
@@ -256,6 +257,122 @@ def gruppi():
                 out.append({'id': d.id, 'nome': d.name or '?', 'tipo': 'canale' if d.is_channel and not d.is_group else 'gruppo'})
         return out
     return _esegui(f(), 300)
+
+
+# ---------- trova altri gruppi
+# Sola lettura, tranne «Iscriviti» (solo col clic dell'utente). 1) tra i SUOI gruppi quelli dove girano davvero file
+# da ricamo (ricerca globale di Telegram sui suoi messaggi); 2) canali e gruppi PUBBLICI trovati per parole in più
+# lingue, letti senza iscriversi (ultimi messaggi: quanti file utili, archivi, foto, quando l'ultimo).
+CERCA_FILE = ('pes', 'dst', 'jef', 'vp3', 'exp', 'hus', 'xxx', 'vip')
+CERCA_PAROLE = ('ricamo', 'ricami', 'ricamo a macchina', 'embroidery designs', 'machine embroidery',
+                'embroidery files', 'pes embroidery', 'free embroidery', 'bordados', 'matrizes bordado',
+                'matrices bordado', 'broderie machine', 'stickdateien', 'вышивка дизайны')
+FILE_UTILI = RICAMO
+CERCA = {'attivo': False, 'fase': '', 'fatti': 0, 'totale': 0, 'errore': '', 'tuoi': [], 'pubblici': [], 'quando': 0}
+
+
+def _tipo_chat(e):
+    return 'canale' if getattr(e, 'broadcast', False) else 'gruppo'
+
+
+def cerca_gruppi():
+    """In sottofondo (1-3 minuti). Risultato in CERCA['tuoi'] e CERCA['pubblici']."""
+    if CERCA['attivo']:
+        return False
+    CERCA.update(attivo=True, errore='', fase='Telegram: cerco i file nei tuoi gruppi', fatti=0, totale=0)
+
+    async def f():
+        from telethon import functions, utils
+        from telethon.tl.types import InputMessagesFilterDocument
+        c = await _client()
+        miei, ids_miei = {}, set()
+        async for d in c.iter_dialogs():
+            if d.is_group or d.is_channel:
+                miei[d.id] = {'id': d.id, 'nome': d.name or '?', 'tipo': 'canale' if d.is_channel and not d.is_group else 'gruppo'}
+                ids_miei.add(getattr(d.entity, 'id', None))
+        conta = collections.Counter()
+        CERCA['totale'] = len(CERCA_FILE)
+        for q in CERCA_FILE:
+            try:
+                async for m in c.iter_messages(None, search=q, filter=InputMessagesFilterDocument, limit=300):
+                    n = (m.file.name or '') if m.file else ''
+                    if m.chat_id in miei and os.path.splitext(n)[1].lower() in FILE_UTILI:
+                        conta[m.chat_id] += 1
+            except Exception as e:
+                print('trova gruppi', q, e, flush=True)
+            CERCA['fatti'] += 1
+        scelti = {int(g) for g in impostazioni()['gruppi']}
+        CERCA['tuoi'] = [{**miei[k], 'file': n, 'scelto': k in scelti} for k, n in conta.most_common() if n >= 2]
+        CERCA.update(fase='Telegram: cerco canali e gruppi pubblici', fatti=0, totale=len(CERCA_PAROLE))
+        cand = {}
+        for q in CERCA_PAROLE:
+            try:
+                r = await c(functions.contacts.SearchRequest(q=q, limit=25))
+                for ch in r.chats:
+                    if (getattr(ch, 'username', None) and ch.id not in ids_miei
+                            and (getattr(ch, 'participants_count', 0) or 0) >= 200):
+                        cand[ch.id] = ch
+            except Exception as e:
+                print('trova gruppi pubblici', q, e, flush=True)
+            CERCA['fatti'] += 1
+        cand = sorted(cand.values(), key=lambda ch: -(ch.participants_count or 0))[:40]
+        CERCA.update(fase='Telegram: guardo dentro i canali pubblici', fatti=0, totale=len(cand))
+        pubblici = []
+        for ch in cand:
+            k = collections.Counter()
+            ultimo = 0
+            try:
+                async for m in c.iter_messages(ch, limit=150):
+                    ultimo = ultimo or m.date.timestamp()
+                    n = (m.file.name or '') if m.file else ''
+                    e = os.path.splitext(n)[1].lower()
+                    if e in FILE_UTILI:
+                        k['file'] += 1
+                    elif e in ARCHIVI:
+                        k['archivi'] += 1
+                    elif m.photo:
+                        k['foto'] += 1
+            except Exception as e:
+                print('trova gruppi: leggo', ch.username, e, flush=True)
+            CERCA['fatti'] += 1
+            if k['file'] + k['archivi'] >= 5:
+                pubblici.append({'username': ch.username, 'nome': ch.title, 'tipo': _tipo_chat(ch), 'id': utils.get_peer_id(ch),
+                                 'iscritti': ch.participants_count or 0, 'file': k['file'], 'archivi': k['archivi'],
+                                 'foto': k['foto'], 'ultimo': ultimo, 'iscritto': False})
+        attivo = time.time() - 120 * 86400                 # fermi da più di 4 mesi in fondo
+        pubblici.sort(key=lambda x: (x['ultimo'] < attivo, -(x['file'] + x['archivi'] / 2)))
+        CERCA['pubblici'] = pubblici
+
+    def lavoro():
+        try:
+            _esegui(f(), None)
+            CERCA['quando'] = time.time()
+        except Exception as e:
+            CERCA['errore'] = str(e)
+            print('trova gruppi:', e, flush=True)
+        finally:
+            CERCA.update(attivo=False, fase='')
+    threading.Thread(target=lavoro, daemon=True).start()
+    return True
+
+
+def iscriviti(username):
+    """Solo col clic dell'utente: si iscrive al canale/gruppo pubblico e lo aggiunge ai gruppi scelti."""
+    from telethon import functions, utils
+
+    async def f():
+        c = await _client()
+        ent = await c.get_entity(username)
+        await c(functions.channels.JoinChannelRequest(ent))
+        return utils.get_peer_id(ent)
+    gid = _esegui(f(), 60)
+    g = impostazioni()['gruppi']
+    if gid not in g:
+        salva_impostazioni(gruppi=g + [gid])
+    for x in CERCA['pubblici']:
+        if x['username'] == username:
+            x['iscritto'] = True
+    return gid
 
 
 # ---------- scansione

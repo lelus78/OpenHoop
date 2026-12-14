@@ -26,7 +26,8 @@ VIETATI_GET = {"/api/apri", "/api/cestino", "/api/cartelle", "/api/telefono/qr.s
 VIETATI_POST = {"/api/esci", "/api/setup", "/api/aggiornamento", "/api/setup/avvia", "/api/sistema",
                 "/api/importa/cartella", "/api/telefono", "/api/copia",
                 "/api/importa/osserva", "/api/telegram/credenziali", "/api/telegram/codice",
-                "/api/telegram/accedi", "/api/telegram/esci", "/api/telegram/apri"}
+                "/api/telegram/accedi", "/api/telegram/esci", "/api/telegram/apri",
+                "/api/telegram/trova", "/api/telegram/iscriviti"}
 _NO_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 

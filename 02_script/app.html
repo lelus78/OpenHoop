@@ -506,6 +506,15 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .tg-gruppi label { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-weight: 500; }
 .tg-gruppi label:last-child { border-bottom: 0; }
 .tg-gruppi small { margin-left: auto; color: var(--muted); }
+.tg-sez { margin: 4px 0 0; font-size: .95rem; }
+.tg-pubblici { max-height: 40vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.tg-pub { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.tg-pub:last-child { border-bottom: 0; }
+.tg-pub > div { min-width: 0; flex: 1; }
+.tg-pub b { font-weight: 600; }
+.tg-pub small { color: var(--muted); }
+.tg-pub .hint { font-size: .8rem; margin-top: 2px; }
+.tg-pub .btn { flex: none; }
 .tg-errore { color: var(--danger); font-weight: 600; font-size: .85rem; min-height: 1em; }
 #vSet { grid-column: -2 / -1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 #vSet[hidden] { display: none; }
@@ -3910,15 +3919,59 @@ async function tgApriAccesso() {
     let r;
     try { r = await api("/api/telegram/gruppi"); } catch (e) { $("tgErrore").textContent = e.message; return; }
     const scelti = new Set(r.scelti.map(String));
-    c.innerHTML = `<p class="hint" style="margin:0;line-height:1.5">${t("Collegato come")} <b data-no-tr>${esc(i.utente)}</b> · <a href="#" id="tgEsci">${t("scollega")}</a>. ${t("Spunta i gruppi e i canali dove si condividono ricami: la prima lettura di un gruppo grande può richiedere qualche minuto.")}</p>
+    c.innerHTML = `<p class="hint" style="margin:0;line-height:1.5">${t("Collegato come")} <b data-no-tr>${esc(i.utente)}</b> · <a href="#" id="tgEsci">${t("scollega")}</a>. ${t("Spunta i gruppi e i canali dove si condividono ricami: la prima lettura di un gruppo grande può richiedere qualche minuto.")}
+        <button type="button" class="btn" id="tgTrova" style="margin-top:8px"><svg class="i"><use href="#i-search"/></svg>${t("Trova altri gruppi")}</button></p>
       <input id="tgFiltroG" type="search" placeholder="${esc(t("Filtra i gruppi…"))}" style="padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg)">
       <div class="tg-gruppi" id="tgGruppi">${[...r.gruppi].sort((x, y) => scelti.has(String(y.id)) - scelti.has(String(x.id))).map(g => `<label data-n="${esc(g.nome.toLowerCase())}"><input type="checkbox" value="${g.id}" ${scelti.has(String(g.id)) ? "checked" : ""}> <span data-no-tr>${esc(g.nome)}</span><small>${esc(t(g.tipo))}</small></label>`).join("")}</div>`;
     $("tgFiltroG").oninput = e => { const f = e.target.value.toLowerCase(); $("tgGruppi").querySelectorAll("label").forEach(l => l.hidden = !l.dataset.n.includes(f)); };
+    $("tgTrova").onclick = () => tgTrova();
     $("tgEsci").onclick = async e => { e.preventDefault(); await api("/api/telegram/esci", {}); chiudi("mTg"); tgAggiorna(true); };
     return;
   }
   apri("mTg");
   setTimeout(() => c.querySelector("input")?.focus(), 50);
+}
+// Trova altri gruppi: tra i tuoi quelli con file da ricamo + canali pubblici letti senza iscriversi
+async function tgTrova(ricomincia) {
+  clearTimeout(TG.trovaTimer);
+  TG.passo = "trova";
+  const c = $("tgCorpo");
+  $("tgTitolo").textContent = t("Trova altri gruppi");
+  $("tgAvanti").textContent = t("Salva e cerca i disegni");
+  let r;
+  try {
+    r = await api("/api/telegram/trova");
+    if (ricomincia || (!r.quando && !r.attivo)) { await api("/api/telegram/trova", {}); r = await api("/api/telegram/trova"); }
+  } catch (e) { $("tgErrore").textContent = t(e.message); return; }
+  if (r.attivo) {
+    c.innerHTML = `<p class="hint" style="margin:0">${t("Cerco in Telegram: richiede uno o due minuti. Non scrivo niente da nessuna parte.")}</p>
+      <div><b>${esc(t(r.fase))}</b> <span class="hint">${r.totale ? r.fatti + " / " + r.totale : ""}</span></div>
+      <progress max="${r.totale || 1}" value="${r.fatti || 0}" style="width:100%"></progress>`;
+    $("tgAvanti").disabled = true;
+    TG.trovaTimer = setTimeout(() => { if (!$("mTg").hidden && TG.passo === "trova") tgTrova(); }, 2000);
+    return;
+  }
+  $("tgAvanti").disabled = false;
+  if (r.errore) $("tgErrore").textContent = r.errore;
+  const riga = x => [t(x.tipo), t("{} iscritti").replace("{}", x.iscritti.toLocaleString(LOC)),
+    t("negli ultimi 150 messaggi: {} file da ricamo, {} archivi, {} foto").replace("{}", x.file).replace("{}", x.archivi).replace("{}", x.foto),
+    t("ultimo messaggio") + " " + tgGiorno(x.ultimo)].join(" · ");
+  c.innerHTML = `<p class="hint" style="margin:0"><a href="#" id="tgIndietro">← ${t("tutti i tuoi gruppi")}</a> · <a href="#" id="tgDiNuovo">${t("cerca di nuovo")}</a></p>
+    <h4 class="tg-sez">${t("Tra i tuoi gruppi")}</h4>
+    ${r.tuoi.length ? `<div class="tg-gruppi">${r.tuoi.map(g => `<label><input type="checkbox" class="tgTuo" value="${g.id}" ${g.scelto ? "checked" : ""}> <span data-no-tr>${esc(g.nome)}</span><small>${t("{} file da ricamo").replace("{}", g.file.toLocaleString(LOC))}</small></label>`).join("")}</div>`
+      : `<p class="hint" style="margin:0">${t("Nei tuoi gruppi non ho trovato file da ricamo.")}</p>`}
+    <h4 class="tg-sez">${t("Canali e gruppi pubblici a cui non sei iscritto")}</h4>
+    <p class="hint" style="margin:0;line-height:1.5">${t("Li ho letti senza iscriverti. Premi «Iscriviti» per seguirne uno: entra nei tuoi gruppi e OpenHoop lo legge con gli altri. Molti canali condividono anche disegni a pagamento senza il permesso di chi li ha fatti: scegli tu quali seguire.")}</p>
+    ${r.pubblici.length ? `<div class="tg-pubblici">${r.pubblici.map(x => `<div class="tg-pub"><div><b data-no-tr>${esc(x.nome)}</b> <small data-no-tr>@${esc(x.username)}</small><div class="hint">${esc(riga(x))}</div></div>
+        ${x.iscritto ? `<span class="tg-ok">✓ ${t("iscritto")}</span>` : `<button type="button" class="btn" data-tgisc="${esc(x.username)}">${t("Iscriviti")}</button>`}</div>`).join("")}</div>`
+      : `<p class="hint" style="margin:0">${t("Nessun canale pubblico con file da ricamo trovato.")}</p>`}`;
+  $("tgIndietro").onclick = e => { e.preventDefault(); tgApriAccesso(); };
+  $("tgDiNuovo").onclick = e => { e.preventDefault(); tgTrova(true); };
+  c.querySelectorAll("[data-tgisc]").forEach(b => b.onclick = async () => {
+    b.disabled = true; $("tgErrore").textContent = "";
+    try { await api("/api/telegram/iscriviti", { username: b.dataset.tgisc }); b.outerHTML = `<span class="tg-ok">✓ ${t("iscritto")}</span>`; }
+    catch (e) { $("tgErrore").textContent = t(e.message); b.disabled = false; }
+  });
 }
 $("tgForm").onsubmit = e => { e.preventDefault(); $("tgAvanti").click(); };
 $("tgAvanti").onclick = async () => {
@@ -3945,6 +3998,13 @@ $("tgAvanti").onclick = async () => {
         return;
       }
       return tgApriAccesso();
+    }
+    if (TG.passo === "trova") {                       // i gruppi scelti + quelli spuntati qui (gli iscritti ci sono già)
+      const info = await api("/api/telegram"), g = new Set(info.gruppi.map(String));
+      document.querySelectorAll(".tgTuo").forEach(x => x.checked ? g.add(x.value) : g.delete(x.value));
+      await api("/api/telegram/scegli", { gruppi: [...g] });
+      chiudi("mTg"); tgAggiorna(true);
+      return;
     }
     if (TG.passo === "gruppi") {
       const gruppi = [...$("tgGruppi").querySelectorAll("input:checked")].map(x => x.value);
