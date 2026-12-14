@@ -2496,7 +2496,7 @@ def _INDICE_PER_PERCORSO():
 _PER_PERCORSO = {}
 
 
-def _doppione(info):
+def _doppione(info, da=0):
     """Lo stesso disegno è già nel catalogo? Stessa regola del riordino: misure ±1 mm, punti ±3%, firma 8×8
     quasi uguale (le firme del catalogo si calcolano solo per i pochi candidati). -> indice o None."""
     import importa as IM
@@ -2510,7 +2510,7 @@ def _doppione(info):
     for dw in (-1, 0, 1):
         for dh in (-1, 0, 1):
             for j in _PER_MISURA.get((kw + dw, kh + dh), ()):
-                if j in TOLTI:                              # eliminato: non è più nel catalogo
+                if j < da or j in TOLTI:                    # da: solo i disegni aggiunti dopo; TOLTI: eliminati
                     continue
                 p2 = DATI[j][5]
                 if abs(p2 - info["punti"]) > 0.03 * max(p2, info["punti"]):
@@ -3825,6 +3825,201 @@ def _scaricato_in_libreria(f):
     return {"esito": "messi" if fatti else "errore", "i": i0, "messi": len(fatti), "fuori": fuori}
 
 
+# ---------------- Dai gruppi Telegram (telegram_gruppi.py) ----------------
+# L'utente entra con il SUO account (api_id/api_hash da my.telegram.org, codice via Telegram): nei gruppi si legge
+# soltanto. «Metti in libreria» = scarica il file in %APPDATA%\OpenHoop\telegram\scaricati e lo passa alla stessa
+# strada dei download (_scaricato_in_libreria: zip/rar, formato della macchina, doppioni), poi lo cancella.
+try:
+    import telegram_gruppi as TG
+except Exception as _e:                                      # telethon mancante: la pagina lo dice
+    TG = None
+    print("Telegram non disponibile:", _e, flush=True)
+_TG_METTI = {}                                               # id file -> {"fase": "coda|scarico|importo|fatto|errore", ...}
+_TG_LOCK = threading.Lock()
+_TG_LAVORA = {"attivo": False}
+_TG_NORME = {"n": -1, "set": set()}
+
+
+def tg_norme_libreria():
+    """Nomi (senza estensione) dei disegni in libreria, per l'indizio «forse ce l'hai»."""
+    if _TG_NORME["n"] != len(DATI):
+        _TG_NORME["set"] = {TG.norma(os.path.basename(d[0])) for d in DATI} - {""}
+        _TG_NORME["n"] = len(DATI)
+    return _TG_NORME["set"]
+
+
+# «Ce l'hai già?»: confronto dei disegni di Telegram con la libreria, in sottofondo (sulla libreria vera sono
+# ~18.000 file da leggere la prima volta: troppi per farlo mentre la pagina aspetta). Il risultato resta su disco
+# (telegram/in_libreria.json {"chat_msg": [sha1, n disegni quando controllato, indice | null]}): dopo si controllano
+# solo i disegni nuovi di Telegram e, se la libreria cresce, i «no» solo contro i disegni aggiunti.
+_TG_UG = {"d": None, "attivo": False, "fatti": 0, "totale": 0, "versione": 0}
+_TG_UG_LOCK = threading.Lock()
+_TG_SORG = {"t": None, "d": {}}
+
+
+def _tg_ug_file():
+    return os.path.join(TG.DIR, "in_libreria.json")
+
+
+def _tg_ug_dati():
+    if _TG_UG["d"] is None:
+        try:
+            _TG_UG["d"] = json.load(open(_tg_ug_file(), encoding="utf-8"))
+        except (OSError, ValueError):
+            _TG_UG["d"] = {}
+    return _TG_UG["d"]
+
+
+def _tg_ug_da_fare():
+    d, n = _tg_ug_dati(), len(DATI)
+    out = []
+    for x in list(TG._INDICE["file"].values()):
+        r = x.get("ricamo") or {}
+        if not r.get("firma"):
+            continue
+        c = d.get(f'{x["chat"]}_{x["msg"]}')
+        if c is None or c[0] != r.get("sha1") or (c[2] is None and c[1] < n):
+            out.append(x)
+    return out
+
+
+def tg_uguale(x):
+    """Il disegno di Telegram è già in libreria? Solo dal confronto già fatto (in sottofondo): indice o None."""
+    c = _tg_ug_dati().get(f'{x["chat"]}_{x["msg"]}')
+    if not c or c[2] is None or c[2] in TOLTI or c[0] != (x.get("ricamo") or {}).get("sha1"):
+        return None
+    return c[2]
+
+
+def _tg_ug_salva():
+    try:
+        with open(_tg_ug_file() + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(_TG_UG["d"], fh)
+        os.replace(_tg_ug_file() + ".tmp", _tg_ug_file())
+    except OSError as e:
+        print("telegram: confronto non salvato", e)
+    _TG_UG["versione"] += 1
+
+
+def _tg_confronta():
+    """Stesso file d'origine già importato (sha1 in importati_sorgenti.json) oppure stesso disegno con la regola dei
+    doppioni dell'importazione (misure ±1 mm, punti ±3%, firma 8×8)."""
+    try:
+        while True:
+            da_fare = _tg_ug_da_fare()
+            if not da_fare:
+                return
+            _TG_UG.update(fatti=0, totale=len(da_fare))
+            try:
+                t = os.path.getmtime(F_IMP_SORG)
+            except OSError:
+                t = 0
+            if _TG_SORG["t"] != t:
+                _TG_SORG.update(t=t, d=_imp_sorgenti())
+            d = _tg_ug_dati()
+            for x in da_fare:
+                r, k, n = x["ricamo"], f'{x["chat"]}_{x["msg"]}', len(DATI)
+                prima = d.get(k)
+                da = prima[1] if prima and prima[0] == r.get("sha1") and prima[2] is None else 0
+                j = None
+                v = _TG_SORG["d"].get(r.get("sha1"))
+                if v and v != "scartato":
+                    j = _INDICE_PER_PERCORSO().get(v)
+                if j is None:
+                    try:
+                        j = _doppione({"larg": r["misure"][0], "alt": r["misure"][1], "punti": r["punti"],
+                                       "firma": r["firma"]}, da=da)
+                    except Exception as e:
+                        print("telegram: confronto con la libreria", x.get("nome"), e)
+                d[k] = [r.get("sha1"), n, j]
+                _TG_UG["fatti"] += 1
+                if _TG_UG["fatti"] % 100 == 0:
+                    _tg_ug_salva()
+            _tg_ug_salva()
+    finally:
+        with _TG_UG_LOCK:
+            _TG_UG["attivo"] = False
+
+
+def tg_confronta_avvia():
+    """Fa partire il confronto se c'è qualcosa da controllare (chiamata a ogni stato chiesto dalla pagina)."""
+    if TG is None or not DATI:
+        return
+    with _TG_UG_LOCK:
+        if _TG_UG["attivo"] or not _tg_ug_da_fare():
+            return
+        _TG_UG["attivo"] = True
+    threading.Thread(target=_tg_confronta, daemon=True).start()
+
+
+def _tg_metti_lavoro():
+    """Uno alla volta: scarica da Telegram e mette in libreria."""
+    while True:
+        with _TG_LOCK:
+            k = next((k for k, v in _TG_METTI.items() if v["fase"] == "coda"), None)
+            if k is None:
+                _TG_LAVORA["attivo"] = False             # deciso sotto il lucchetto: niente richieste perse
+                return
+            _TG_METTI[k]["fase"] = "scarico"
+        percorso = None
+        try:
+            percorso = TG.scarica(k)
+            _TG_METTI[k]["fase"] = "importo"
+            r = _scaricato_in_libreria(percorso)
+            _TG_METTI[k].update(fase="fatto", **r)
+            prima = TG._INDICE["file"].get(k, {}).get("in_libreria") or {}
+            if r.get("esito") == "gia" and prima.get("i") is not None:
+                pass                                        # rimesso: resta il collegamento al disegno di allora
+            else:
+                TG.segna_in_libreria(k, {"esito": r.get("esito"), "messi": r.get("messi", 0), "i": r.get("i"),
+                                         "quando": int(time.time())})
+        except Exception as e:
+            _TG_METTI[k].update(fase="errore", errore=str(e))
+            print("telegram -> libreria:", k, e, flush=True)
+        finally:
+            if percorso and os.path.exists(percorso):
+                try:
+                    os.remove(percorso)                     # in libreria c'è la copia (o era già lì)
+                except OSError:
+                    pass
+
+
+def tg_azione(azione, b):
+    if TG is None or not TG.disponibile():
+        raise ValueError(tr("Manca il modulo Telegram: aggiorna OpenHoop o reinstallalo"))
+    if azione == "credenziali":
+        TG.salva_credenziali(b.get("api_id", ""), b.get("api_hash", ""))
+        return {"ok": True}
+    if azione == "codice":
+        TG.invia_codice(b.get("telefono", ""))
+        return {"ok": True}
+    if azione == "accedi":
+        return {"esito": TG.accedi(b.get("codice", ""), b.get("password", ""))}
+    if azione == "esci":
+        TG.esci()
+        return {"ok": True}
+    if azione == "scegli":
+        TG.salva_impostazioni(gruppi=[int(g) for g in b.get("gruppi", [])])
+        TG.scansiona()
+        return {"ok": True}
+    if azione == "scansiona":
+        return {"ok": TG.scansiona()}
+    if azione == "metti":
+        ids = [str(k) for k in (b.get("ids") or [b.get("id")]) if k]
+        with _TG_LOCK:
+            avvia = not _TG_LAVORA["attivo"]
+            _TG_LAVORA["attivo"] = True
+            for k in ids:
+                if k in TG._INDICE["file"] and _TG_METTI.get(k, {}).get("fase") not in ("coda", "scarico", "importo"):
+                    _TG_METTI[k] = {"fase": "coda"}
+        if avvia:
+            threading.Thread(target=_tg_metti_lavoro, daemon=True).start()
+        return {"ok": True, "metti": _TG_METTI}
+    if azione == "apri":
+        return {"ok": TG.apri_in_telegram(b.get("id", ""))}
+    raise ValueError("azione sconosciuta")
+
+
 ESEMPI_DIR = os.path.join(QUI, "esempi")                 # disegni di esempio fatti da OpenHoop (strumenti/crea_esempi.py)
 _ESEMPI = {"attivo": False, "errore": ""}
 
@@ -4852,6 +5047,28 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, setup_info())
             if u.path == "/api/cartelle":
                 return self._send(200, cartelle(p.get("p", "")))
+            if u.path == "/api/telegram":                           # Dai gruppi Telegram: accesso, gruppi, lavoro
+                if TG is None:
+                    return self._send(200, {"disponibile": False})
+                tg_confronta_avvia()
+                return self._send(200, {**TG.stato(), "metti": _TG_METTI,
+                                        "confronto": {k: _TG_UG[k] for k in ("attivo", "fatti", "totale", "versione")}})
+            if u.path == "/api/telegram/gruppi":
+                return self._send(200, {"gruppi": TG.gruppi(), "scelti": TG.impostazioni()["gruppi"]})
+            if u.path == "/api/telegram/file":
+                return self._send(200, {"file": TG.elenco(tg_norme_libreria(), tg_uguale), "aggiornato": TG._INDICE["aggiornato"],
+                                        "metti": _TG_METTI})
+            if u.path == "/api/telegram/grande":                    # foto del lavoro (anche le altre dell'album)
+                g = TG.foto_grande(p.get("id", ""), p.get("f", "0"), 520 if p.get("piccola") else 2600)
+                if not g:
+                    return self._send(404, {"errore": "nessuna foto"})
+                return self._send(200, open(g, "rb").read(), "image/jpeg", cache=True)
+            m = re.fullmatch(r"/tgmin/([\w.-]+\.webp)", u.path)          # anteprime dei file trovati su Telegram
+            if m and TG is not None:
+                f = TG.file_min(m.group(1))
+                if os.path.exists(f):
+                    return self._send(200, open(f, "rb").read(), "image/webp", cache=True)
+                return self._send(404, {"errore": "anteprima non trovata"})
             if u.path == "/api/importa":                            # disegni in attesa + stato dell'importazione
                 temi = sorted({d[1] for d in DATI} - {DIG_TEMA})
                 return self._send(200, {"attesa": imp_elenco(), "stato": imp_stato(), "temi": temi,
@@ -4988,6 +5205,21 @@ class H(BaseHTTPRequestHandler):
                 raw = base64.b64decode(str(body.get("dati", "")).split(",", 1)[-1])
                 nome = os.path.basename(str(body.get("nome") or "file"))
                 return self._send(200, imp_accoda([imp_file_su_disco(nome, raw)]))
+            if self.path.startswith("/api/telegram/"):              # accesso, gruppi, lettura, «Metti in libreria»
+                try:
+                    return self._send(200, tg_azione(self.path.rsplit("/", 1)[1], body))
+                except Exception as e:
+                    nome = type(e).__name__
+                    msg = str(e)
+                    if "PhoneCodeInvalid" in nome:
+                        msg = tr("Codice sbagliato")
+                    elif "PasswordHashInvalid" in nome:
+                        msg = tr("Password sbagliata")
+                    elif "PhoneNumberInvalid" in nome:
+                        msg = tr("Numero di telefono non valido (con il prefisso, es. +39…)")
+                    elif "FloodWait" in nome:
+                        msg = tr("Telegram chiede di aspettare un po' prima di riprovare")
+                    return self._send(400, {"errore": msg})
             if self.path == "/api/importa/osserva":                 # download automatico acceso/spento
                 return self._send(200, osserva_download(body))
             if self.path == "/api/importa/cartella":
@@ -5137,6 +5369,9 @@ class _ServerEsclusivo(ThreadingHTTPServer):
     """La porta è solo nostra. Con SO_REUSEADDR (l'impostazione di http.server) su Windows un secondo processo può
     mettersi in ascolto sulla STESSA porta e le richieste vanno a caso a uno dei due."""
     allow_reuse_address = os.name != "nt"               # su Linux/Mac serve solo a riaprire subito dopo un riavvio
+    # coda delle connessioni: va detta PRIMA di listen() (nel costruttore). Impostata dopo, sull'oggetto, non serviva:
+    # restava 5 e le decine di miniature chieste insieme dalla griglia venivano rifiutate (ERR_CONNECTION_REFUSED)
+    request_queue_size = 256
 
     def server_bind(self):
         import socket
@@ -5164,7 +5399,6 @@ if __name__ == "__main__":
             time.sleep(0.5)
     else:
         sys.exit(f"porta {PORTA} occupata: OpenHoop è già aperto?")
-    srv.request_queue_size = 256
     url = f"http://127.0.0.1:{PORTA}/"
     threading.Thread(target=_sorveglia_emb, daemon=True).start()
     if CFG.get("aggiornamenti", True) and not os.environ.get("OPENHOOP_NO_AGG"):
@@ -5179,7 +5413,9 @@ if __name__ == "__main__":
           f"{', primo avvio' if PRIMO_AVVIO else ''})", flush=True)
     if not PRIMO_AVVIO:
         threading.Thread(target=carica_tolti, daemon=True).start()
-        imp_riprendi()                                      # importazione interrotta da un riavvio: riparte
+        if TG is not None:
+            threading.Thread(target=TG.carica, daemon=True).start()     # file già trovati nei gruppi Telegram
+        imp_riprendi()                                     # importazione interrotta da un riavvio: riparte
     if clip_da_fare():                                      # ricerca per significato: si prepara da sola
         try:
             avvia_lavoro("clip")

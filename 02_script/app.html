@@ -468,10 +468,45 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 10px; box-shadow: 0 10px 30px #0004; font-weight: 600; max-width: 420px; }
 
 /* digitalizzatore: pagina a parte (le bozze restano in attesa finché non le confermi) */
-#vDig, #vImp { grid-column: -2 / -1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
-#vDig > header, #vImp > header { display: flex; align-items: center; gap: 12px; padding: 18px 24px 10px; flex-wrap: wrap; }
-#vDig > header h2, #vImp > header h2 { margin: 0; font-size: 1.25rem; }
-#vImp[hidden] { display: none; }
+#vDig, #vImp, #vTg { grid-column: -2 / -1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+#vDig > header, #vImp > header, #vTg > header { display: flex; align-items: center; gap: 12px; padding: 18px 24px 10px; flex-wrap: wrap; }
+#vDig > header h2, #vImp > header h2, #vTg > header h2 { margin: 0; font-size: 1.25rem; }
+#vImp[hidden], #vTg[hidden] { display: none; }
+/* Dai gruppi Telegram */
+.tg-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 24px 6px; }
+.tg-barra .search { flex: 1 1 260px; max-width: 420px; }
+.tg-stato { padding: 0 24px; min-height: 20px; }
+.tg-lavoro { display: flex; align-items: center; gap: 10px; margin: 6px 24px 0; padding: 9px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: .85rem; }
+.tg-lavoro progress { flex: 0 0 160px; accent-color: var(--accent); }
+.tg-pannello { margin: 30px auto; max-width: 560px; padding: 26px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.tg-pannello h3 { margin: 0; font-size: 1.15rem; }
+.tg-pannello p { margin: 0; line-height: 1.5; }
+.card .tg-et { position: absolute; top: 7px; left: 7px; padding: 2px 7px; border-radius: 6px; font-size: .7rem; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
+.tg-guida { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; line-height: 1.5; font-size: .9rem; }
+.tg-guida .btn { margin-left: 6px; padding: 4px 10px; font-size: .85rem; vertical-align: baseline; color: inherit; text-decoration: none; display: inline-flex; }
+.tg-ok { margin-left: 4px; font-weight: 700; color: #2e6b4f; font-size: .85rem; }
+.tg-ok.no { color: #b3261e; font-weight: 600; }
+.card .tg-et.hai { background: #5b625e; color: #fff; }
+.card .tg-et.fatto { background: #2e6b4f; color: #fff; }
+.card .ph .tg-est { position: absolute; inset: 0; display: grid; place-items: center; font: 800 2rem var(--f-display); color: var(--line); text-transform: uppercase; }
+.card .ph .tg-misura { position: absolute; bottom: 6px; right: 6px; padding: 1px 6px; border-radius: 6px; background: #ffffffd9; font-size: .7rem; font-weight: 700; color: #1c2420; }
+.tg-dett { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 760px) { .tg-dett { grid-template-columns: 1fr; } }
+.tg-vista { aspect-ratio: 1; background: #fff; border-radius: 12px; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; cursor: zoom-in; }
+.tg-vista img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tg-striscia { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; }
+.tg-striscia button { flex: none; width: 58px; height: 58px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: #fff; cursor: pointer; overflow: hidden; }
+.tg-striscia button[aria-current=true] { border-color: var(--accent); }
+.tg-striscia img { width: 100%; height: 100%; object-fit: cover; }
+.tg-testo { white-space: pre-wrap; line-height: 1.45; font-size: .88rem; max-height: 220px; overflow-y: auto; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.tg-spec { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.tg-spec th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 10px 4px 0; white-space: nowrap; vertical-align: top; }
+.tg-spec td { padding: 4px 0; overflow-wrap: anywhere; }
+.tg-gruppi { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.tg-gruppi label { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-weight: 500; }
+.tg-gruppi label:last-child { border-bottom: 0; }
+.tg-gruppi small { margin-left: auto; color: var(--muted); }
+.tg-errore { color: var(--danger); font-weight: 600; font-size: .85rem; min-height: 1em; }
 #vSet { grid-column: -2 / -1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 #vSet[hidden] { display: none; }
 #vSet > header { display: flex; align-items: center; gap: 12px; padding: 18px 24px 10px; flex-wrap: wrap; }
@@ -867,6 +902,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17M7 14h10v7H7z"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
+  <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21 4 3 11l6 2.2M21 4l-3.2 15.5L9 13.2M21 4 9 13.2v5.3l3-3.2"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
   <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.3h8.7a1.5 1.5 0 0 0 1.5-1.2L21 8H6.2"/><circle cx="9.5" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></symbol>
@@ -899,6 +935,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       <div class="nav">
         <button id="bDig" class="solo-pc" title="Trasforma un'immagine in un ricamo"><svg class="i"><use href="#i-spark"/></svg>Digitalizza immagine<span class="n" id="nDig"></span></button>
         <button id="bImp" class="solo-pc" title="Aggiungi al catalogo disegni scaricati (Atomm, siti, chiavette): file, cartelle, zip, link"><svg class="i"><use href="#i-plus"/></svg>Importa disegni<span class="n" id="nImp"></span></button>
+        <button id="bTg" title="Trova i disegni condivisi nei gruppi e nei canali Telegram in cui sei e mettili in libreria"><svg class="i"><use href="#i-tg"/></svg>Dai gruppi Telegram<span class="n" id="nTg"></span></button>
         <button id="bSet" class="solo-pc" title="Cartelle, macchina, formato dei file, telai, fili"><svg class="i"><use href="#i-ruler"/></svg>Impostazioni</button>
         <button id="bAppLink" hidden title="Inquadra di nuovo il QR code (un altro computer, o il link «In casa» / «App sul telefono»)"><svg class="i"><use href="#i-ext"/></svg>Cambia collegamento</button>
         <a class="dona" href="https://ko-fi.com/openhoop" target="_blank" rel="noopener" title="OpenHoop è gratis: se ti è utile, offrimi un caffè su Ko-fi"><svg class="i" viewBox="0 0 24 24"><path d="M12 20.5s-7.2-4.4-9.4-8.9A5.3 5.3 0 0 1 12 6.4a5.3 5.3 0 0 1 9.4 5.2c-2.2 4.5-9.4 8.9-9.4 8.9z" fill="#fa5c5c" stroke="none"/></svg>Sostieni OpenHoop</a>
@@ -1148,6 +1185,34 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       <datalist id="impRaccList"></datalist>
       <div class="imp-griglia" id="impGriglia"></div>
       <div class="vuota" id="impVuota">Nessun disegno in attesa. Trascina dei file qui sopra, scegli una cartella o incolla un link.</div>
+    </div>
+  </section>
+
+  <section id="vTg" hidden>
+    <header>
+      <button class="btn ico menu-btn" id="bMenuTg" title="Mostra il menu (libreria, strumenti)"><svg class="i"><use href="#i-menu"/></svg></button>
+      <h2>Dai gruppi Telegram</h2>
+      <span class="hint">I disegni condivisi nei gruppi e nei canali in cui sei, con la foto o il disegno. OpenHoop legge soltanto: non scrive niente nei gruppi.</span>
+      <div class="btn-row" style="margin-left:auto">
+        <button class="btn" id="tgCerca" title="Legge i messaggi arrivati dall'ultima volta">Cerca disegni nuovi</button>
+        <button class="btn" id="tgImpost">Gruppi e accesso</button>
+      </div>
+    </header>
+    <div class="tg-lavoro" id="tgLavoro" hidden><span id="tgLavoroTesto"></span><progress id="tgLavoroBar" max="1" value="0"></progress></div>
+    <div id="tgPannello"></div>
+    <div id="tgElenco" hidden>
+      <div class="tg-barra">
+        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="tgQ" type="search" placeholder="Cerca nel nome e nella descrizione…" autocomplete="off"></label>
+        <button class="chip on" data-tgtipo="ricamo">Ricami <span id="tgNRic"></span></button>
+        <button class="chip" data-tgtipo="incerto" title="Archivi che non si riescono a guardare dentro senza scaricarli">Da capire <span id="tgNInc"></span></button>
+        <button class="chip" data-tgtipo="altro" title="Grafica, laser, stampa 3D, schemi…">Altro <span id="tgNAlt"></span></button>
+        <button class="chip on" id="tgNuovi" title="Nasconde i disegni che hai già in libreria (stesse misure, punti e forma) e, per quelli che non si possono controllare, quelli con lo stesso nome di un tuo disegno">Solo quelli che non ho</button>
+        <button class="chip" id="tgConFoto">Con anteprima</button>
+        <label class="sel"><select id="tgGruppo"></select></label>
+      </div>
+      <div class="tg-stato hint" id="tgInfo"></div>
+      <div class="grid" id="tgGriglia"></div>
+      <div class="pager"><button class="btn" id="tgAltri" hidden>Mostra altri</button></div>
     </div>
   </section>
 
@@ -1437,6 +1502,20 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 </div></div>
 
 <!-- nome raccolta -->
+<!-- Telegram: accesso (chiave, numero, codice, password) e scelta dei gruppi -->
+<div class="modal" id="mTg" hidden><div class="dlg" style="max-width:560px">
+  <header><h3 id="tgTitolo">Collega Telegram</h3></header>
+  <form class="body" id="tgForm"><div id="tgCorpo" style="display:flex;flex-direction:column;gap:12px"></div><div class="tg-errore" id="tgErrore"></div><button type="submit" hidden></button></form>
+  <footer><button class="btn" data-chiudi="mTg">Chiudi</button><button class="btn pri" id="tgAvanti">Avanti</button></footer>
+</div></div>
+
+<!-- Telegram: un file trovato -->
+<div class="modal" id="mTgFile" hidden><div class="dlg" style="max-width:920px">
+  <header><h3 id="tgfTitolo" data-no-tr></h3><button class="btn ico" data-chiudi="mTgFile" title="Chiudi"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="body" id="tgfCorpo"></div>
+  <footer id="tgfAzioni"></footer>
+</div></div>
+
 <div class="modal" id="mRacc" hidden><div class="dlg" style="max-width:440px">
   <header><h3 id="rTitolo">Aggiungi a una raccolta</h3></header>
   <div class="body"><label class="field">Nome della raccolta<input type="text" id="rNome" list="raccList" placeholder="Natale 2026"></label><span class="hint">Scrivi un nome nuovo per creare la raccolta, o scegline una esistente.</span></div>
@@ -1786,7 +1865,7 @@ async function init() {
   if (!REMOTO && location.hash === "#impostazioni") { history.replaceState(null, "", location.pathname + location.search); mostraSet(true); }
   guardaLavoro();
   const h = location.hash.match(/^#d(\d+)(?:-(\d+))?$/);
-  if (!location.hash && !REMOTO) ({ imp: () => mostraImp(true), dig: () => mostraDig(true), set: () => mostraSet(true) }[VISTA.leggi()] || (() => {}))();
+  if (!location.hash && !REMOTO) ({ imp: () => mostraImp(true), dig: () => mostraDig(true), set: () => mostraSet(true), tg: () => mostraTg(true) }[VISTA.leggi()] || (() => {}))();
   if (h) await dettaglio(+h[1]);
   if (h && h[2]) { document.querySelector('#dTabs [data-t="mis"]').click(); misura(+h[2]); }
 }
@@ -3301,8 +3380,8 @@ async function riapriDig(id) {
   } catch (e) { toast(t("Non riuscito:") + " " + e.message); }
 }
 function mostraDig(si) {
-  if (si) { mostraImp(false); mostraSet(false); VISTA.salva("dig"); }
-  $("vDig").hidden = !si; $("main").hidden = si || !$("vImp").hidden || !$("vSet").hidden;
+  if (si) { mostraImp(false); mostraSet(false); mostraTg(false); VISTA.salva("dig"); }
+  $("vDig").hidden = !si; $("main").hidden = si || !$("vImp").hidden || !$("vSet").hidden || !$("vTg").hidden;
   $("bDig").classList.toggle("on", si);
   aggiornaStrumento();
   if (si) { digElenco(); digDest(); chiudiMenu(); }
@@ -3310,16 +3389,16 @@ function mostraDig(si) {
 $("bDig").onclick = () => mostraDig(true);
 $("bMenuDig").onclick = () => $("side").classList.toggle("open");
 // qualsiasi voce della libreria/temi/raccolte/autori/telai riporta al catalogo
-["navLib", "navTemi", "navRacc", "navAut", "navTel"].forEach(id => $(id) && $(id).addEventListener("click", e => { if (e.target.closest("button")) { mostraDig(false); mostraImp(false); mostraSet(false); VISTA.salva(""); } }, true));
+["navLib", "navTemi", "navRacc", "navAut", "navTel"].forEach(id => $(id) && $(id).addEventListener("click", e => { if (e.target.closest("button")) { mostraDig(false); mostraImp(false); mostraSet(false); mostraTg(false); VISTA.salva(""); } }, true));
 
 // ---------------- OpenHoop: primo avvio e impostazioni ----------------
 const SET = { info: null, sorgenti: [], cart: null, scopo: "sorgente", timer: null };
 function aggiornaStrumento() {          // barra laterale ritirata finché uno strumento è aperto
-  document.querySelector(".app").classList.toggle("strumento", !$("vDig").hidden || !$("vImp").hidden || !$("vSet").hidden);
+  document.querySelector(".app").classList.toggle("strumento", !$("vDig").hidden || !$("vImp").hidden || !$("vSet").hidden || !$("vTg").hidden);
 }
 function mostraSet(si) {
-  if (si) { $("vDig").hidden = true; $("vImp").hidden = true; $("bDig").classList.remove("on"); $("bImp").classList.remove("on"); }
-  $("vSet").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vImp").hidden;
+  if (si) { $("vDig").hidden = true; $("vImp").hidden = true; $("bDig").classList.remove("on"); $("bImp").classList.remove("on"); mostraTg(false); }
+  $("vSet").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vImp").hidden || !$("vTg").hidden;
   $("bSet").classList.toggle("on", si);
   aggiornaStrumento();
   if (si) { setCarica(); chiudiMenu(); VISTA.salva("set"); }
@@ -3597,13 +3676,285 @@ $("impFiltro").onclick = e => { const b = e.target.closest("button"); if (!b) re
 $("impFonte").onchange = () => { IMP.fonte = $("impFonte").value; impMostra(true); };
 $("impCerca").oninput = () => { IMP.cerca = $("impCerca").value; clearTimeout(IMP.tCerca); IMP.tCerca = setTimeout(() => impMostra(true), 250); };
 function mostraImp(si) {
-  if (si) { $("vDig").hidden = true; $("bDig").classList.remove("on"); mostraSet(false); }
-  $("vImp").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vSet").hidden;
+  if (si) { $("vDig").hidden = true; $("bDig").classList.remove("on"); mostraSet(false); mostraTg(false); }
+  $("vImp").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vSet").hidden || !$("vTg").hidden;
   $("bImp").classList.toggle("on", si);
   aggiornaStrumento();
   if (si) { impElenco(); chiudiMenu(); VISTA.salva("imp"); }
 }
 $("bImp").onclick = () => mostraImp(true);
+
+// ---------------- Dai gruppi Telegram ----------------
+// telegram_gruppi.py: l'utente entra con il suo account, OpenHoop legge i gruppi scelti,
+// trova i file da ricamo (anche dentro zip/rar) con la foto o il disegno, «Metti in libreria» passa dall'importazione.
+const TG = { info: null, file: [], visti: [], n: 0, tipo: "ricamo", nuovi: true, foto: false, gruppo: "", q: "", passo: "", timer: null, agg: 0 };
+const TG_PASSO = 120;
+const TG_ALTRO = new Set(["grafica", "laser", "3d"]);
+const tgPeso = b => b >= 1048576 ? (b / 1048576).toLocaleString(LOC, { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+const tgGiorno = s => new Date(s * 1000).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" });
+const tgMin = x => "/tgmin/" + encodeURIComponent(x.slice(3));
+function mostraTg(si) {
+  if (si) { mostraImp(false); mostraSet(false); $("vDig").hidden = true; $("bDig").classList.remove("on"); VISTA.salva("tg"); }
+  $("vTg").hidden = !si; $("main").hidden = si || !$("vDig").hidden || !$("vImp").hidden || !$("vSet").hidden;
+  $("bTg").classList.toggle("on", si);
+  aggiornaStrumento();
+  if (si) { tgAggiorna(true); chiudiMenu(); }
+}
+$("bTg").onclick = () => mostraTg(true);
+$("bMenuTg").onclick = () => $("side").classList.toggle("open");
+async function tgAggiorna(conFile) {
+  try { TG.info = await api("/api/telegram"); } catch (e) { TG.info = { disponibile: false, errore: e.message }; }
+  tgPannello(); tgLavoro();
+  if (conFile && TG.info.connesso && TG.info.gruppi?.length) await tgCarica();
+}
+function tgPannello() {
+  const i = TG.info || {}, p = $("tgPannello");
+  let h = "";
+  if (!i.disponibile) h = `<div class="tg-pannello"><h3>${t("Manca un pezzo")}</h3><p>${t("Per leggere Telegram serve un modulo che si installa con l'aggiornamento di OpenHoop. Aggiorna OpenHoop (Impostazioni) e riavvialo.")}</p></div>`;
+  else if (!i.credenziali || !i.connesso) h = `<div class="tg-pannello"><h3>${t("Collega il tuo Telegram")}</h3>
+    <p>${t("OpenHoop legge i gruppi e i canali di ricamo in cui sei già, trova i disegni (PES, DST, JEF… anche dentro zip e rar) con la foto del ricamo e ti mostra quelli che non hai. Non scrive niente nei gruppi; scarica un disegno solo quando premi «Metti in libreria».")}</p>
+    <p class="hint">${t("Usa il tuo account: OpenHoop vede solo quello che vedi tu. I disegni condivisi nei gruppi restano dei loro autori: usali per te.")}</p>
+    <div class="btn-row">${REMOTO ? `<span class="hint">${t("Il collegamento a Telegram si fa dal computer.")}</span>` : `<button class="btn pri" data-tgapri>${t("Collega Telegram")}</button>`}</div></div>`;
+  else if (!i.gruppi?.length) h = `<div class="tg-pannello"><h3>${t("Scegli i gruppi")}</h3><p>${t("Collegato come")} <b data-no-tr>${esc(i.utente)}</b>. ${t("Ora scegli in quali gruppi e canali cercare i disegni.")}</p>
+    <div class="btn-row"><button class="btn pri" data-tgapri>${t("Scegli i gruppi")}</button></div></div>`;
+  p.innerHTML = h;
+  p.querySelectorAll("[data-tgapri]").forEach(b => b.onclick = tgApriAccesso);
+  $("tgElenco").hidden = !!h;
+  $("tgCerca").hidden = !!h;
+  $("tgImpost").hidden = REMOTO || !i.disponibile;
+}
+function tgLavoro() {
+  const l = TG.info?.lavoro || {}, metti = Object.values(TG.info?.metti || {});
+  const inCorso = metti.filter(v => ["coda", "scarico", "importo"].includes(v.fase)).length;
+  const cf = TG.info?.confronto || {};
+  const attivo = l.attivo || l.fase || inCorso || cf.attivo;
+  $("tgLavoro").hidden = !attivo;
+  if (attivo) {
+    const sc = TG.info?.scarico || {}, barra = l.fase ? l : inCorso ? sc : cf;   // la lettura dei gruppi ha la precedenza
+    const parti = [];
+    if (l.fase) parti.push(l.fase.split(" · ").map(x => t(x)).join(" · "));   // il nome del gruppo resta com'è
+    if (inCorso) parti.push(t("Metto in libreria: ne mancano {}").replace("{}", inCorso));
+    if (cf.attivo) parti.push(t("Guardo quali hai già in libreria: {} di {}").replace("{}", (cf.fatti || 0).toLocaleString(LOC)).replace("{}", (cf.totale || 0).toLocaleString(LOC)));
+    $("tgLavoroTesto").textContent = parti.join(" · ");
+    $("tgLavoroBar").hidden = !barra.totale;
+    $("tgLavoroBar").max = barra.totale || 1; $("tgLavoroBar").value = barra.fatti || 0;
+  }
+  clearTimeout(TG.timer);
+  if (attivo && !$("vTg").hidden) TG.timer = setTimeout(async () => {
+    const prima = TG.info?.aggiornato, cfPrima = TG.info?.confronto?.versione;
+    await tgAggiorna(false);
+    const fine = !(TG.info?.lavoro?.attivo) && !TG.info?.confronto?.attivo && !Object.values(TG.info?.metti || {}).some(v => ["coda", "scarico", "importo"].includes(v.fase));
+    if (TG.info?.aggiornato !== prima || TG.info?.confronto?.versione !== cfPrima || fine) tgCarica();
+  }, 2500);
+}
+async function tgCarica() {
+  const r = await api("/api/telegram/file");
+  TG.file = r.file || [];
+  TG.info.metti = r.metti || TG.info.metti;
+  const gruppi = [...new Set(TG.file.map(x => x.gruppo))].sort((a, b) => a.localeCompare(b, LOC));
+  $("tgGruppo").innerHTML = `<option value="">${t("Tutti i gruppi")}</option>` + gruppi.map(g => `<option ${g === TG.gruppo ? "selected" : ""} data-no-tr>${esc(g)}</option>`).join("");
+  const nuovi = TG.file.filter(x => !tgCeLho(x) && x.tipo === "ricamo").length;
+  $("nTg").textContent = nuovi ? nuovi.toLocaleString(LOC) : "";
+  tgFiltra();
+}
+function tgCeLho(x) { return x.hai === "si" || x.hai === "nome"; }   // «parte»: un archivio con anche disegni nuovi
+function tgGruppoTipo(x) { return TG_ALTRO.has(x.tipo) ? "altro" : x.tipo; }
+function tgFiltra() {
+  const q = TG.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const conta = { ricamo: 0, incerto: 0, altro: 0 };
+  let nascosti = 0;
+  const base = TG.file.filter(x => {
+    if (TG.nuovi && tgCeLho(x)) { if (tgGruppoTipo(x) === TG.tipo) nascosti++; return false; }
+    if (TG.foto && !x.miniatura) return false;
+    if (TG.gruppo && x.gruppo !== TG.gruppo) return false;
+    if (q.length) { const s = (x.titolo + " " + x.nome + " " + (x.testo || "")).toLowerCase(); if (!q.every(w => s.includes(w))) return false; }
+    return true;
+  });
+  base.forEach(x => conta[tgGruppoTipo(x)]++);
+  TG.visti = base.filter(x => tgGruppoTipo(x) === TG.tipo);
+  $("tgNRic").textContent = conta.ricamo.toLocaleString(LOC); $("tgNInc").textContent = conta.incerto.toLocaleString(LOC); $("tgNAlt").textContent = conta.altro.toLocaleString(LOC);
+  document.querySelectorAll("[data-tgtipo]").forEach(b => b.classList.toggle("on", b.dataset.tgtipo === TG.tipo));
+  const tot = TG.file.length;
+  $("tgInfo").textContent = !tot ? t("Nessun disegno trovato finora nei gruppi scelti: premi «Cerca disegni nuovi».")
+    : t("{} mostrati · {} file trovati in {} gruppi").replace("{}", TG.visti.length.toLocaleString(LOC)).replace("{}", tot.toLocaleString(LOC)).replace("{}", (TG.info?.gruppi?.length || 0))
+      + (nascosti ? " · " + t("{} che hai già, nascosti").replace("{}", nascosti.toLocaleString(LOC)) : "");
+  TG.n = 0; $("tgGriglia").innerHTML = ""; tgAltri();
+}
+function tgCarta(x) {
+  const d = document.createElement("div");
+  d.className = "card";
+  const m = TG.info?.metti?.[x.id], r = x.ricamo || {};
+  const et = m && ["coda", "scarico", "importo"].includes(m.fase) ? `<span class="tg-et">${t("in arrivo…")}</span>`
+    : x.in_libreria ? `<span class="tg-et fatto">${t("in libreria")}</span>`
+    : x.hai === "si" ? `<span class="tg-et fatto">${t("ce l'hai già")}</span>`
+    : x.hai === "parte" ? `<span class="tg-et hai">${t("uno ce l'hai")}</span>`
+    : x.hai === "nome" ? `<span class="tg-et hai">${t("forse ce l'hai")}</span>` : "";
+  d.innerHTML = `<div class="ph">${x.miniatura ? `<img src="${tgMin(x.miniatura)}" alt="" loading="lazy" decoding="async">` : `<div class="tg-est">${esc(x.est)}</div>`}
+      ${et}${r.misure ? `<span class="tg-misura">${fMM(r.misure[0], r.misure[1], 0)}</span>` : ""}</div>
+    <div class="nm" data-no-tr title="${esc(x.titolo)}">${esc(x.titolo)}</div>
+    <div class="mt" data-no-tr>${esc(x.est.toUpperCase())} · ${tgPeso(x.byte)} · ${esc(x.gruppo)}</div>`;
+  d.onclick = () => tgApriFile(x);
+  return d;
+}
+function tgAltri() {
+  const fr = document.createDocumentFragment();
+  for (const x of TG.visti.slice(TG.n, TG.n + TG_PASSO)) fr.appendChild(tgCarta(x));
+  $("tgGriglia").appendChild(fr);
+  TG.n = Math.min(TG.visti.length, TG.n + TG_PASSO);
+  $("tgAltri").hidden = TG.n >= TG.visti.length;
+  $("tgAltri").textContent = t("Mostra altri ({})").replace("{}", (TG.visti.length - TG.n).toLocaleString(LOC));
+}
+$("tgAltri").onclick = tgAltri;
+$("tgQ").oninput = () => { TG.q = $("tgQ").value; clearTimeout(TG.tq); TG.tq = setTimeout(tgFiltra, 200); };
+document.querySelectorAll("[data-tgtipo]").forEach(b => b.onclick = () => { TG.tipo = b.dataset.tgtipo; tgFiltra(); });
+$("tgNuovi").onclick = () => { TG.nuovi = !TG.nuovi; $("tgNuovi").classList.toggle("on", TG.nuovi); tgFiltra(); };
+$("tgConFoto").onclick = () => { TG.foto = !TG.foto; $("tgConFoto").classList.toggle("on", TG.foto); tgFiltra(); };
+$("tgGruppo").onchange = () => { TG.gruppo = $("tgGruppo").value; tgFiltra(); };
+$("tgCerca").onclick = async () => { try { await api("/api/telegram/scansiona", {}); } catch (e) { toast(e.message); } tgAggiorna(false); };
+$("tgImpost").onclick = () => tgApriAccesso();
+
+function tgApriFile(x) {
+  const imm = [];
+  if (x.anteprima_da === "foto" && x.miniatura) imm.push({ min: tgMin(x.miniatura), grande: "/api/telegram/grande?id=" + encodeURIComponent(x.id), nome: t("Foto dal gruppo") });
+  for (const f of x.altre_foto || []) { const u = `/api/telegram/grande?id=${encodeURIComponent(x.id)}&f=${f}`; imm.push({ min: u + "&piccola=1", grande: u, nome: t("Foto dal gruppo") }); }
+  if (x.disegno) imm.push({ min: tgMin(x.disegno), grande: tgMin(x.disegno), nome: t("Disegno (dai punti del file)") });
+  else if (x.miniatura && x.anteprima_da !== "foto") imm.push({ min: tgMin(x.miniatura), grande: tgMin(x.miniatura), nome: t("Anteprima") });
+  const r = x.ricamo || {}, c = x.contenuto;
+  const righe = [[t("File"), x.nome], [t("Peso"), tgPeso(x.byte)],
+    ...(r.misure ? [[t("Misura"), fMM(r.misure[0], r.misure[1])]] : []),
+    ...(r.punti ? [[t("Punti"), r.punti.toLocaleString(LOC)]] : []), ...(r.colori ? [[t("Colori"), r.colori]] : []),
+    [t("Gruppo"), x.gruppo + (x.altri_gruppi ? " · " + t("anche in") + " " + x.altri_gruppi.join(", ") : "")], [t("Mandato il"), tgGiorno(x.data)]];
+  $("tgfTitolo").textContent = x.titolo;
+  $("tgfCorpo").innerHTML = `<div class="tg-dett">
+      <div><div class="tg-vista" id="tgfVista">${imm.length ? `<img id="tgfImg" src="${esc(imm[0].grande)}" alt="">` : `<span class="hint">${t("Nessuna immagine per questo file")}</span>`}</div>
+        ${imm.length > 1 ? `<div class="tg-striscia">${imm.map((m, k) => `<button type="button" data-tgi="${k}" aria-current="${k === 0}" title="${esc(m.nome)}"><img src="${esc(m.min)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>
+      <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+        <table class="tg-spec" data-no-tr>${righe.map(rg => `<tr><th>${esc(rg[0])}</th><td>${esc(rg[1])}</td></tr>`).join("")}</table>
+        ${x.in_libreria ? "" : x.hai === "si" ? `<div class="hint">${t("Ce l'hai già in libreria: stesse misure, stessi punti e stessa forma.")}</div>`
+          : x.hai === "parte" ? `<div class="hint">${t("Uno dei disegni di questo archivio ce l'hai già in libreria; gli altri forse no. Mettendolo in libreria, quelli che hai già non vengono copiati due volte.")}</div>`
+          : x.hai === "nome" ? `<div class="hint">${t("In libreria c'è già un disegno con questo nome: se è lo stesso, l'importazione lo riconosce e non lo copia due volte.")}</div>` : ""}
+        <div><b>${t("Scritto nel gruppo")}</b><div class="tg-testo" data-no-tr>${x.testo ? esc(x.testo) : `<span class="hint">${t("Chi l'ha mandato non ha scritto niente accanto al file.")}</span>`}</div></div>
+        ${c?.letto ? `<div><b>${t("Dentro l'archivio")}</b> <span class="hint">${Object.entries(c.ext).sort((a, b) => b[1] - a[1]).map(([e, n]) => `${n} ${esc(e.slice(1))}`).join(" · ")}</span><div class="tg-testo" data-no-tr>${c.nomi.map(esc).join("\n")}${c.nomi.length >= 60 ? "\n…" : ""}</div></div>` : ""}
+      </div></div>`;
+  const m = TG.info?.metti?.[x.id];
+  const inCorso = m && ["coda", "scarico", "importo"].includes(m.fase);
+  const lib = x.in_libreria, vedi = lib?.i ?? x.hai_i;
+  $("tgfAzioni").innerHTML = `${x.link && !REMOTO ? `<button class="btn" id="tgfApri">${t("Apri in Telegram")}</button>` : ""}
+    <span class="hint" id="tgfEsito" style="margin-right:auto">${inCorso ? t("Sto scaricando e mettendo in libreria…") : m?.fase === "errore" ? esc(t(m.errore)) : lib ? tgEsitoTesto(lib) : ""}</span>
+    ${vedi != null ? `<button class="btn" id="tgfVedi">${t("Apri in libreria")}</button>` : ""}
+    <button class="btn pri" id="tgfMetti" ${inCorso ? "disabled" : ""}>${lib ? t("Rimetti in libreria") : t("Metti in libreria")}</button>`;
+  let k = 0;
+  document.querySelectorAll("[data-tgi]").forEach(b => b.onclick = () => {
+    k = +b.dataset.tgi; $("tgfImg").src = imm[k].grande;
+    document.querySelectorAll("[data-tgi]").forEach(o => o.setAttribute("aria-current", o === b));
+  });
+  if ($("tgfImg")) $("tgfVista").onclick = () => { FOTO_POP.elenco = imm.map(m2 => ({ u: m2.grande, tipo: "scheda", descrizione: m2.nome })); fotoMostra(k); };
+  if ($("tgfApri")) $("tgfApri").onclick = () => api("/api/telegram/apri", { id: x.id }).catch(e => toast(e.message));
+  if ($("tgfVedi")) $("tgfVedi").onclick = () => { chiudi("mTgFile"); dettaglio(vedi); };
+  $("tgfMetti").onclick = async () => {
+    $("tgfMetti").disabled = true;
+    try { const r2 = await api("/api/telegram/metti", { id: x.id }); TG.info.metti = r2.metti; $("tgfEsito").textContent = t("Sto scaricando e mettendo in libreria…"); tgAggiorna(false); }
+    catch (e) { $("tgfEsito").textContent = e.message; $("tgfMetti").disabled = false; }
+  };
+  apri("mTgFile");
+}
+function tgEsitoTesto(lib) {
+  if (lib.esito === "gia") return t("Era già in libreria.");
+  if (lib.esito === "messi") return t("Messo in libreria: {} disegni.").replace("{}", lib.messi);
+  return t("Non riuscito.");
+}
+
+// accesso: chiave (api_id/api_hash) -> numero -> codice (-> password) -> gruppi
+async function tgApriAccesso() {
+  $("tgErrore").textContent = ""; $("tgAvanti").disabled = false;
+  await tgAggiorna(false);
+  const i = TG.info, c = $("tgCorpo");
+  $("tgTitolo").textContent = i.connesso ? t("I tuoi gruppi") : t("Collega Telegram");
+  if (!i.credenziali) {
+    TG.passo = "credenziali";
+    c.innerHTML = `<p class="hint" style="margin:0;line-height:1.5">${t("Serve una «chiave» gratuita di Telegram. Si fa una volta sola, in circa 3 minuti:")}</p>
+      <ol class="tg-guida">
+        <li>${t("Apri il sito di Telegram per gli sviluppatori:")} <a class="btn" href="https://my.telegram.org/auth" target="_blank" rel="noopener">${t("Apri my.telegram.org")}</a></li>
+        <li>${t("Scrivi il tuo numero con il prefisso (+39…) e premi «Next». Il codice arriva nell'app Telegram (non per SMS): copialo nel sito.")}</li>
+        <li>${t("Scegli «API development tools». Se è la prima volta compare un modulo: in «App title» e «Short name» scrivi OpenHoop, il resto lascialo vuoto e premi «Create application».")}</li>
+        <li>${t("Copia qui sotto i due valori «App api_id» e «App api_hash». Puoi anche copiare tutta la pagina (Ctrl+A, Ctrl+C) e incollarla in una casella: li trovo da solo.")}</li>
+      </ol>
+      <p class="hint" style="margin:0;line-height:1.5">${t("Se il sito risponde solo «ERROR»: spegni la VPN e il blocco della pubblicità, oppure prova con un altro browser o dal telefono. Non usare la parola «Telegram» nel nome dell'app.")}</p>
+      <label class="field"><span>api_id <span class="tg-ok" id="tgIdOk"></span></span><input id="tgId" type="text" inputmode="numeric" autocomplete="off" placeholder="1234567"></label>
+      <label class="field"><span>api_hash <span class="tg-ok" id="tgHashOk"></span></span><input id="tgHash" type="text" autocomplete="off" spellcheck="false" placeholder="0123456789abcdef0123456789abcdef"></label>`;
+    $("tgAvanti").textContent = t("Avanti");
+    const ctrl = () => {
+      // incollata la pagina intera (o i due valori nella stessa casella): si prendono da lì
+      const tutto = $("tgId").value + " " + $("tgHash").value;
+      const h = tutto.match(/\b[0-9a-f]{32}\b/i), idm = tutto.replace(/\b[0-9a-f]{32}\b/gi, " ").match(/api_id\D{0,40}?(\d{4,12})/i) || tutto.replace(/\b[0-9a-f]{32}\b/gi, " ").match(/\b(\d{4,12})\b/);
+      if (h && $("tgHash").value.trim().toLowerCase() !== h[0].toLowerCase()) $("tgHash").value = h[0].toLowerCase();
+      if (idm && $("tgId").value.trim() !== idm[1] && ($("tgId").value.length > 12 || /\D/.test($("tgId").value.trim()))) $("tgId").value = idm[1];
+      const idv = $("tgId").value.trim(), hv = $("tgHash").value.trim();
+      const okId = /^\d{4,12}$/.test(idv), okH = /^[0-9a-f]{32}$/i.test(hv);
+      $("tgIdOk").textContent = !idv ? "" : okId ? "✓" : t("deve essere un numero (solo cifre)");
+      $("tgHashOk").textContent = !hv ? "" : okH ? "✓" : t("sono 32 caratteri, lettere a-f e cifre: ne hai {}").replace("{}", hv.length);
+      $("tgIdOk").classList.toggle("no", !!idv && !okId); $("tgHashOk").classList.toggle("no", !!hv && !okH);
+      $("tgAvanti").disabled = !(okId && okH);
+    };
+    $("tgId").oninput = ctrl; $("tgHash").oninput = ctrl; ctrl();
+  } else if (!i.connesso) {
+    TG.passo = "telefono";
+    c.innerHTML = `<p class="hint" style="margin:0">${t("Telegram ti manderà un codice nell'app (non per SMS). Serve solo la prima volta: poi OpenHoop resta collegato.")}</p>
+      <label class="field">${t("Il tuo numero, con il prefisso")}<input id="tgTel" type="text" placeholder="+39 333 1234567" autocomplete="tel"></label>`;
+    $("tgAvanti").textContent = t("Mandami il codice");
+  } else {
+    TG.passo = "gruppi";
+    c.innerHTML = `<p class="hint" style="margin:0">${t("Carico i tuoi gruppi…")}</p>`;
+    $("tgAvanti").textContent = t("Salva e cerca i disegni");
+    apri("mTg");
+    let r;
+    try { r = await api("/api/telegram/gruppi"); } catch (e) { $("tgErrore").textContent = e.message; return; }
+    const scelti = new Set(r.scelti.map(String));
+    c.innerHTML = `<p class="hint" style="margin:0;line-height:1.5">${t("Collegato come")} <b data-no-tr>${esc(i.utente)}</b> · <a href="#" id="tgEsci">${t("scollega")}</a>. ${t("Spunta i gruppi e i canali dove si condividono ricami: la prima lettura di un gruppo grande può richiedere qualche minuto.")}</p>
+      <input id="tgFiltroG" type="search" placeholder="${esc(t("Filtra i gruppi…"))}" style="padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg)">
+      <div class="tg-gruppi" id="tgGruppi">${[...r.gruppi].sort((x, y) => scelti.has(String(y.id)) - scelti.has(String(x.id))).map(g => `<label data-n="${esc(g.nome.toLowerCase())}"><input type="checkbox" value="${g.id}" ${scelti.has(String(g.id)) ? "checked" : ""}> <span data-no-tr>${esc(g.nome)}</span><small>${esc(t(g.tipo))}</small></label>`).join("")}</div>`;
+    $("tgFiltroG").oninput = e => { const f = e.target.value.toLowerCase(); $("tgGruppi").querySelectorAll("label").forEach(l => l.hidden = !l.dataset.n.includes(f)); };
+    $("tgEsci").onclick = async e => { e.preventDefault(); await api("/api/telegram/esci", {}); chiudi("mTg"); tgAggiorna(true); };
+    return;
+  }
+  apri("mTg");
+  setTimeout(() => c.querySelector("input")?.focus(), 50);
+}
+$("tgForm").onsubmit = e => { e.preventDefault(); $("tgAvanti").click(); };
+$("tgAvanti").onclick = async () => {
+  $("tgErrore").textContent = "";
+  const v = id => ($(id)?.value || "").trim();
+  $("tgAvanti").disabled = true;
+  try {
+    if (TG.passo === "credenziali") { await api("/api/telegram/credenziali", { api_id: v("tgId"), api_hash: v("tgHash").toLowerCase() }); return tgApriAccesso(); }
+    if (TG.passo === "telefono") {
+      await api("/api/telegram/codice", { telefono: v("tgTel") });
+      TG.passo = "codice";
+      $("tgCorpo").innerHTML = `<p class="hint" style="margin:0">${t("Apri Telegram: ti è arrivato un messaggio con il codice.")}</p>
+        <label class="field">${t("Codice")}<input id="tgCodice" type="text" inputmode="numeric" autocomplete="one-time-code"></label>`;
+      $("tgAvanti").textContent = t("Accedi"); $("tgCodice").focus();
+      return;
+    }
+    if (TG.passo === "codice" || TG.passo === "password") {
+      const r = await api("/api/telegram/accedi", TG.passo === "codice" ? { codice: v("tgCodice") } : { password: $("tgPw").value });
+      if (r.esito === "password") {
+        TG.passo = "password";
+        $("tgCorpo").innerHTML = `<p class="hint" style="margin:0">${t("Hai la verifica in due passaggi: scrivi la password di Telegram.")}</p>
+          <label class="field">${t("Password")}<input id="tgPw" type="password" autocomplete="current-password"></label>`;
+        $("tgPw").focus();
+        return;
+      }
+      return tgApriAccesso();
+    }
+    if (TG.passo === "gruppi") {
+      const gruppi = [...$("tgGruppi").querySelectorAll("input:checked")].map(x => x.value);
+      await api("/api/telegram/scegli", { gruppi });
+      chiudi("mTg"); tgAggiorna(true);
+    }
+  } catch (e) { $("tgErrore").textContent = t(e.message); }
+  finally { $("tgAvanti").disabled = false; }
+};
+
 $("impVediNuovi").onclick = () => document.querySelector('#navLib [data-solo="nuovi"]').click();
 $("bMenuImp").onclick = () => $("side").classList.toggle("open");
 async function impElenco() {

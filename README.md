@@ -52,6 +52,9 @@ open source and tested on real stitch-outs: if something doesn't work on your ma
 - **Import** new downloads: files, zip/RAR/7z/LHA archives, folders, links and xTool/Atomm `.xs` projects; duplicates are detected
   (also between files of the same download), shown side by side, and the file in your machine's format is kept.
   PDF instructions and colour charts stay next to the design.
+- **From your Telegram groups**: see the designs shared in the embroidery groups and channels you're in, with the photo
+  or a preview drawn from the stitches, real size and stitch count; hide the ones you already have (recognised by the
+  stitches, even if renamed) and add the others to your library with one click. Read-only: nothing is ever posted.
 - **Fix your library** without starting over: attach the instructions left in the original folders, give clear names,
   move «misc» designs to the right theme by looking at the picture, remove duplicates — preview first, undo anytime.
 - Favourites, collections, «already stitched» journal with photos.
