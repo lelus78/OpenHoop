@@ -738,16 +738,31 @@ async def _disegna(ext, raw):
             from concurrent.futures import ProcessPoolExecutor
             _POOL.append(ProcessPoolExecutor(max_workers=max(2, min(8, (os.cpu_count() or 4) - 4)),
                                              initializer=_bassa_priorita))
-        return await asyncio.get_running_loop().run_in_executor(_POOL[0], disegna_ricamo, ext, raw)
+        return await asyncio.get_running_loop().run_in_executor(_POOL[0], _disegna_webp, ext, raw)
     except (BrokenProcessPool, RuntimeError, OSError):
         _POOL.clear()
-        return await asyncio.to_thread(disegna_ricamo, ext, raw)
+        return await asyncio.to_thread(_disegna_webp, ext, raw)
+
+
+def _disegna_webp(ext, raw):
+    """Per i processi del disegno: anche la WEBP si fa lì (nel processo principale era il 12% del tempo)."""
+    r = disegna_ricamo(ext, raw)
+    if not r:
+        return None
+    b = io.BytesIO()
+    _su_fondo(r[0]).save(b, 'WEBP', quality=84)
+    return b.getvalue(), r[1]
 
 
 def _salva_disegno(x, im, info, suffisso='r', copertina=True):
+    """im: immagine PIL, o la WEBP già fatta (bytes) da _disegna."""
     nome = f'{x["chat"]}_{x["msg"]}_{suffisso}.webp'
     os.makedirs(DIR_MIN, exist_ok=True)
-    _su_fondo(im).save(os.path.join(DIR_MIN, nome), 'WEBP', quality=84)
+    if isinstance(im, bytes):
+        with open(os.path.join(DIR_MIN, nome), 'wb') as f:
+            f.write(im)
+    else:
+        _su_fondo(im).save(os.path.join(DIR_MIN, nome), 'WEBP', quality=84)
     x['disegno'] = 'tg/' + nome
     x['ricamo'] = info
     if copertina and x.get('anteprima_da') != 'foto':   # la foto del lavoro finito resta la copertina
