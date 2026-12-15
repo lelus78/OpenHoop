@@ -736,7 +736,7 @@ async def _disegna(ext, raw):
     try:
         if not _POOL:
             from concurrent.futures import ProcessPoolExecutor
-            _POOL.append(ProcessPoolExecutor(max_workers=max(2, min(8, (os.cpu_count() or 4) - 4)),
+            _POOL.append(ProcessPoolExecutor(max_workers=max(2, (os.cpu_count() or 4) - 2),
                                              initializer=_bassa_priorita))
         return await asyncio.get_running_loop().run_in_executor(_POOL[0], _disegna_webp, ext, raw)
     except (BrokenProcessPool, RuntimeError, OSError):
@@ -795,7 +795,7 @@ async def _anteprime_ricamo(c):
                     _salva_disegno(x, *r)
         except Exception as e:
             print('anteprima ricamo', x['nome'], e, flush=True)
-    await _in_parallelo(c, da_fare, uno, 12, rinfresca=True, solo_mancanti=True)   # i disegni nei processi
+    await _in_parallelo(c, da_fare, uno, max(12, (os.cpu_count() or 4) + 4), rinfresca=True, solo_mancanti=True)   # i disegni nei processi
 
 
 def pulisci_min():
