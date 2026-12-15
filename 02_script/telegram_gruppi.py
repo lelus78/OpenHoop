@@ -989,6 +989,15 @@ async def _rinfresca(c, voci, chiave=_chiave, solo_mancanti=False, foto=False):
     for chat, ids in per_chat.items():
         try:
             ent = await c.get_entity(chat)
+            if max(ids) - min(ids) > max(2000, 30 * len(ids)):
+                # pochi messaggi sparsi in un canale lungo (gli avanzi): rileggere la storia in mezzo voleva dire
+                # decine di migliaia di messaggi -> si chiedono per numero (una richiesta ogni 100)
+                lista = sorted(ids)
+                for i in range(0, len(lista), 100):
+                    for v in await c.get_messages(ent, ids=lista[i:i + 100]):
+                        if v:
+                            _MSG[(chat, v.id)] = v
+                continue
             for filtro in ((InputMessagesFilterPhotos, InputMessagesFilterDocument) if foto
                            else (InputMessagesFilterDocument,)):
                 async for v in c.iter_messages(ent, filter=filtro, min_id=min(ids) - 1, max_id=max(ids) + 1):
