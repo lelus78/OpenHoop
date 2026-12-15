@@ -2453,6 +2453,44 @@ def imp_riprendi():
         imp_accoda(voci)
 _PER_MISURA = {}                                            # (larg, alt arrotondate) -> [indici]: per i doppioni
 _FIRME = {}
+# firme dei disegni della libreria (8×8 punti) salvate su disco: prima si ricalcolavano a ogni avvio rileggendo
+# i PES dal disco (il 70% del tempo durante la lettura di Telegram). Una riga per disegno, solo aggiunte.
+F_FIRME = os.path.join(CONFIG.CARTELLA, "firme_libreria.txt")
+_FIRME_DISCO = {}
+_FIRME_LOCK = threading.Lock()
+
+
+def _firma_libreria(j):
+    """Firma del disegno j della libreria (None se il file non si legge): memoria, poi disco, poi il file PES."""
+    if j in _FIRME:
+        return _FIRME[j]
+    chiave = f"{DATI[j][0]}|{DATI[j][5]}"            # percorso + punti: se il file cambia, la firma si rifà
+    with _FIRME_LOCK:
+        if not _FIRME_DISCO and os.path.exists(F_FIRME):
+            try:
+                with open(F_FIRME, encoding="utf-8") as fh:
+                    for riga in fh:
+                        k, _, v = riga.rstrip("\n").rpartition("\t")
+                        if k:
+                            _FIRME_DISCO[k] = [float(x) for x in v.split(",")] if v else None
+            except (OSError, ValueError) as e:
+                print("firme della libreria non lette", e)
+            _FIRME_DISCO.setdefault("", None)          # letto (anche se vuoto): non si rilegge
+        if chiave in _FIRME_DISCO:
+            _FIRME[j] = _FIRME_DISCO[chiave]
+            return _FIRME[j]
+    try:
+        f = IM.firma(pyembroidery.read(os.path.join(OUT, DATI[j][0])))
+    except Exception:
+        f = None
+    with _FIRME_LOCK:
+        _FIRME_DISCO[chiave] = _FIRME[j] = f
+        try:
+            with open(F_FIRME, "a", encoding="utf-8") as fh:
+                fh.write(f"{chiave}\t{','.join(str(x) for x in f) if f else ''}\n")
+        except OSError:
+            pass
+    return f
 TEMA_VARIE = tr("VARIE (da smistare)")
 TEMI_NO_PROPOSTA = {TEMA_VARIE, "VARIE (da smistare)", DIG_TEMA, "DIGITALIZZATI", "GIA RICAMATI", tr("GIA RICAMATI")}
 
@@ -2515,12 +2553,8 @@ def _doppione(info, da=0):
                 p2 = DATI[j][5]
                 if abs(p2 - info["punti"]) > 0.03 * max(p2, info["punti"]):
                     continue
-                if j not in _FIRME:
-                    try:
-                        _FIRME[j] = IM.firma(pyembroidery.read(os.path.join(OUT, DATI[j][0])))
-                    except Exception:
-                        _FIRME[j] = None
-                if _FIRME[j] and sum(abs(a - b) for a, b in zip(_FIRME[j], info["firma"])) < 0.08:
+                f = _firma_libreria(j)
+                if f and sum(abs(a - b) for a, b in zip(f, info["firma"])) < 0.08:
                     return j
     return None
 
