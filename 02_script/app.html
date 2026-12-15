@@ -3857,6 +3857,8 @@ function tgApriFile(x) {
     k = +b.dataset.tgi; $("tgfImg").src = imm[k].grande;
     document.querySelectorAll("[data-tgi]").forEach(o => o.setAttribute("aria-current", o === b));
   });
+  // foto grande non arrivata (Telegram scollegato, messaggio cancellato): almeno la miniatura, non il riquadro bianco
+  if ($("tgfImg")) $("tgfImg").onerror = function () { if (imm[k].min && !this.src.endsWith(imm[k].min)) this.src = imm[k].min; };
   if ($("tgfImg")) $("tgfVista").onclick = () => { FOTO_POP.elenco = imm.map(m2 => ({ u: m2.grande, tipo: "scheda", descrizione: m2.nome })); fotoMostra(k); };
   if ($("tgfApri")) $("tgfApri").onclick = () => api("/api/telegram/apri", { id: x.id }).catch(e => toast(e.message));
   if ($("tgfVedi")) $("tgfVedi").onclick = () => { chiudi("mTgFile"); dettaglio(vedi); };

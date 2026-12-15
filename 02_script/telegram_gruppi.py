@@ -1438,10 +1438,8 @@ def scarica(k):
 
     async def f():
         c = await _client()
-        m = _MSG.get((x['chat'], x['msg']))
-        if m is None:
-            ent = await c.get_entity(x['chat'])
-            m = await c.get_messages(ent, ids=x['msg'])
+        # sempre riletto: quello tenuto dalla scansione ha il file reference scaduto dopo qualche ora
+        m = await c.get_messages(await c.get_entity(x['chat']), ids=x['msg'])
         if not m or not m.file:
             raise RuntimeError('il messaggio non c\'è più')
 
@@ -1488,9 +1486,9 @@ def foto_grande(k, msg_id=0, lato=2600):
 
     async def f():
         c = await _client()
-        m = _MSG.get((x['chat'], msg_id))
-        if m is None:
-            m = await c.get_messages(await c.get_entity(x['chat']), ids=msg_id)
+        # sempre riletto: quello tenuto dalla scansione ha il file reference scaduto dopo qualche ora
+        # (la foto grande restava bianca, il download falliva)
+        m = await c.get_messages(await c.get_entity(x['chat']), ids=msg_id)
         if not m:
             return None
         return await _media(c, m.photo or m, file=bytes)
