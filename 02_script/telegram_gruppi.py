@@ -85,7 +85,7 @@ _LOOP = None
 _CLIENT = {'c': None, 'utente': '', 'telefono': ''}
 _BLOCCO = threading.Lock()
 _INDICE = {'file': {}, 'ultimo': {}, 'aggiornato': 0, 'riprova': 0}
-RIPROVA = 1          # alzandolo, le anteprime da archivio fallite (anteprima_zip '') si riprovano una volta
+RIPROVA = 2          # alzandolo, le anteprime fallite (da archivio e foto del lavoro) si riprovano una volta
 LIMITE_PEZZO = 120   # secondi: un pezzo di file che non arriva (DC lontano che si scollega) si salta
 _DENTRO = {}   # id file -> contenuto letto prima che l'indice venisse rifatto
 _MSG = {}   # (chat, id) -> messaggio già letto nella scansione: le anteprime si scaricano senza richiederlo
@@ -136,6 +136,8 @@ def carica():
                 x.pop('anteprima_zip')
                 if x.get('ricamo') == {}:
                     x.pop('ricamo')
+            if x.get('foto_msg') and not x.get('anteprima_da') and not x.get('miniatura'):
+                x['anteprima_da'] = 'foto'     # foto «vuote» per il difetto di Telethon sulle misure: si riprovano
         _INDICE['riprova'] = RIPROVA
     if rifare and ricalcola():          # dal registro, senza Telegram
         _DENTRO.clear()
@@ -649,39 +651,26 @@ async def _scarica_anteprime(c):
                 da_fare.append(x)
     STATO.update(fase='Telegram: scarico le anteprime', fatti=0, totale=len(da_fare))
     os.makedirs(DIR_MIN, exist_ok=True)
-    # messaggi già letti nella scansione; quelli mancanti (es. dopo un riavvio) si rileggono come nella
-    # scansione (iter_messages con filtro). NON get_messages(ids=...): FloodWait di 30 s a ogni blocco da 100
-    from telethon.tl.types import InputMessagesFilterDocument, InputMessagesFilterPhotos
+    # messaggi già letti nella scansione; quelli mancanti (es. dopo un riavvio) si rileggono a blocchi
+    # mentre si scarica (_in_parallelo con rinfresca)
     msg = _MSG
-    per_chat = {}
-    for x in da_fare:
-        k = x['foto_msg'] if x['anteprima_da'] == 'foto' else x['msg']
-        if (x['chat'], k) not in msg:
-            per_chat.setdefault(x['chat'], set()).add(k)
-    for chat, ids in per_chat.items():
-        try:
-            ent = await c.get_entity(chat)
-            for filtro in (InputMessagesFilterPhotos, InputMessagesFilterDocument):
-                async for v in c.iter_messages(ent, filter=filtro, min_id=min(ids) - 1, max_id=max(ids) + 1):
-                    if v.id in ids:
-                        msg[(chat, v.id)] = v
-        except Exception as e:
-            print('anteprime telegram', chat, e, flush=True)
-    for x in da_fare:
+    async def uno(x):
         try:
             if x['anteprima_da'] == 'foto':
                 m = msg.get((x['chat'], x['foto_msg']))
                 if m and m.photo:
-                    dati = await c.download_media(m.photo, file=bytes, thumb=_scegli_misura(m.photo))
+                    dati = await _media(c, m.photo, file=bytes, thumb=_scegli_misura(m.photo))
+                    if not dati:   # Telethon: con alcune misure (PhotoSizeProgressive) torna None -> la più grande
+                        dati = await _media(c, m.photo, file=bytes, thumb=-1)
                 elif m and m.document:   # immagine mandata come file: la sua miniatura, o tutta se è piccola
-                    dati = await c.download_media(m, file=bytes, thumb=-1) if m.document.thumbs else None
+                    dati = await _media(c, m, file=bytes, thumb=-1) if m.document.thumbs else None
                     if not dati and (m.file.size or 0) < 3_000_000:
-                        dati = await c.download_media(m, file=bytes)
+                        dati = await _media(c, m, file=bytes)
                 else:
                     dati = None
             else:
                 m = msg.get((x['chat'], x['msg']))
-                dati = await c.download_media(m, file=bytes, thumb=-1) if m else None
+                dati = await _media(c, m, file=bytes, thumb=-1) if m else None
             if dati:
                 im = Image.open(io.BytesIO(dati))
                 im.thumbnail((LATO_MIN, LATO_MIN))
@@ -691,12 +680,10 @@ async def _scarica_anteprime(c):
             else:
                 x['anteprima_da'] = ''
         except Exception as e:  # una foto sparita non ferma le altre
-            print('anteprima telegram', x['id'], e, flush=True)
-            x['anteprima_da'] = ''
-        STATO['fatti'] += 1
-        if STATO['fatti'] % 40 == 0:
-            _INDICE['aggiornato'] = time.time()      # la pagina ricarica e mostra le anteprime man mano
-            _salva_indice()
+            print('anteprima telegram', x['id'], type(e).__name__, e, flush=True)
+            if not isinstance(e, (asyncio.TimeoutError, ConnectionError, OSError)):
+                x['anteprima_da'] = ''      # rete lenta o scollegata: si riprova al giro dopo
+    await _in_parallelo(c, da_fare, uno, 8, rinfresca=True, chiave=_chiave_anteprima, solo_mancanti=True, foto=True)
 
 
 def _nome_min(x):
@@ -756,35 +743,18 @@ async def _anteprime_ricamo(c):
         return
     da_fare.sort(key=lambda x: x.get('anteprima_da') == 'foto')
     STATO.update(fase='Telegram: disegno le anteprime dei ricami', fatti=0, totale=len(da_fare))
-    per_chat = {}
-    for x in da_fare:
-        if (x['chat'], x['msg']) not in _MSG:
-            per_chat.setdefault(x['chat'], set()).add(x['msg'])
-    from telethon.tl.types import InputMessagesFilterDocument
-    for chat, ids in per_chat.items():
-        try:
-            ent = await c.get_entity(chat)
-            async for v in c.iter_messages(ent, filter=InputMessagesFilterDocument, min_id=min(ids) - 1,
-                                           max_id=max(ids) + 1):
-                if v.id in ids:
-                    _MSG[(chat, v.id)] = v
-        except Exception as e:
-            print('ricami telegram', chat, e, flush=True)
-    for x in da_fare:
+    async def uno(x):
         x['ricamo'] = {}                      # provato (anche se non riesce: non si riprova a ogni lettura)
         try:
             m = _MSG.get((x['chat'], x['msg']))
             if m and m.document:
-                raw = await c.download_media(m, file=bytes)
+                raw = await _media(c, m, file=bytes)
                 r = disegna_ricamo(os.path.splitext(x['nome'])[1].lower(), raw) if raw else None
                 if r:
                     _salva_disegno(x, *r)
         except Exception as e:
             print('anteprima ricamo', x['nome'], e, flush=True)
-        STATO['fatti'] += 1
-        if STATO['fatti'] % 25 == 0:
-            _INDICE['aggiornato'] = time.time()
-            _salva_indice()
+    await _in_parallelo(c, da_fare, uno, 4, rinfresca=True, solo_mancanti=True)
 
 
 def pulisci_min():
@@ -971,18 +941,32 @@ BLOCCO = 131072   # Telegram: un pezzo non può scavalcare un confine di 1 MB ->
 #                  (con multipli di 4096 un terzo degli zip non si leggeva)
 
 
-async def _rinfresca(c, voci):
-    """I messaggi letti ore prima hanno il «file reference» scaduto (Telegram rifiuta il download):
-    si rileggono a gruppi di 100 prima di scaricare."""
+def _chiave(x):
+    return x['msg']
+
+
+def _chiave_anteprima(x):
+    return x['foto_msg'] if x['anteprima_da'] == 'foto' else x['msg']
+
+
+async def _rinfresca(c, voci, chiave=_chiave, solo_mancanti=False, foto=False):
+    """Rilegge i messaggi delle voci (file reference freschi: quelli letti ore prima Telegram li rifiuta).
+    Si legge la storia filtrata solo tra il primo e l'ultimo id del blocco (voci ordinate per chat e id):
+    get_messages(ids=...) dava FloodWait di 30 s a ogni blocco da 100, e rileggere tutta la storia prima di
+    cominciare teneva fermi i download per decine di minuti."""
+    from telethon.tl.types import InputMessagesFilterDocument, InputMessagesFilterPhotos
     per_chat = {}
     for x in voci:
-        per_chat.setdefault(x['chat'], []).append(x['msg'])
+        k = chiave(x)
+        if not (solo_mancanti and (x['chat'], k) in _MSG):
+            per_chat.setdefault(x['chat'], set()).add(k)
     for chat, ids in per_chat.items():
         try:
             ent = await c.get_entity(chat)
-            for i in range(0, len(ids), 100):
-                for v in await c.get_messages(ent, ids=ids[i:i + 100]):
-                    if v:
+            for filtro in ((InputMessagesFilterPhotos, InputMessagesFilterDocument) if foto
+                           else (InputMessagesFilterDocument,)):
+                async for v in c.iter_messages(ent, filter=filtro, min_id=min(ids) - 1, max_id=max(ids) + 1):
+                    if v.id in ids:
                         _MSG[(chat, v.id)] = v
         except Exception as e:
             print('rinfresco messaggi', chat, e, flush=True)
@@ -1009,6 +993,52 @@ def _fallito(x, prima):
             x.pop(k, None)
         x.update(prima)
 
+
+
+async def _media(c, *a, limite=LIMITE_PEZZO, **k):
+    """download_media con un limite di tempo: un DC di Telegram che non risponde lasciava il download appeso
+    per sempre (e con lui tutta la scansione)."""
+    return await asyncio.wait_for(c.download_media(*a, **k), limite)
+
+
+_ULTIMO_SALVA = [0.0]
+
+
+def _salva_ogni_tanto(subito=False):
+    """L'indice è grande (decine di MB): riscriverlo ogni pochi file fermava i download. Al massimo ogni 60 s."""
+    if subito or time.time() - _ULTIMO_SALVA[0] > 60:
+        _INDICE['aggiornato'] = time.time()      # la pagina ricarica e mostra le anteprime man mano
+        _salva_indice()
+        _ULTIMO_SALVA[0] = time.time()
+
+
+async def _in_parallelo(c, voci, fn, quanti, rinfresca=False, chiave=_chiave, solo_mancanti=False, foto=False):
+    """fn(x) su tutte le voci con «quanti» download insieme (Telegram li regge; uno alla volta era lentissimo).
+    rinfresca: a blocchi di 100, con i messaggi riletti prima di ogni blocco (file reference freschi)."""
+    if rinfresca:
+        # blocchi di id vicini; prima chi non ha la foto del lavoro (si vede subito un'anteprima in più)
+        voci = sorted(voci, key=lambda x: (x.get('anteprima_da') == 'foto', x['chat'], chiave(x)))
+    passo = 100 if rinfresca else max(len(voci), 1)
+    blocchi = [voci[i:i + passo] for i in range(0, len(voci), passo)]
+    # il blocco dopo si rilegge mentre si scarica questo (prima i download aspettavano la rilettura)
+    prossimo = asyncio.ensure_future(_rinfresca(c, blocchi[0], chiave, solo_mancanti, foto)) if rinfresca and blocchi else None
+    for n, blocco in enumerate(blocchi):
+        if prossimo:
+            await prossimo
+            prossimo = (asyncio.ensure_future(_rinfresca(c, blocchi[n + 1], chiave, solo_mancanti, foto))
+                        if n + 1 < len(blocchi) else None)
+        it = iter(blocco)
+
+        async def lavoratore():
+            for x in it:
+                try:
+                    await fn(x)
+                except Exception as e:
+                    print('telegram', x.get('nome') or x.get('id'), type(e).__name__, e, flush=True)
+                STATO['fatti'] += 1
+                _salva_ogni_tanto()
+        await asyncio.gather(*(lavoratore() for _ in range(quanti)))
+    _salva_ogni_tanto(subito=True)
 
 async def _pezzo(c, m, inizio, quanto):
     """Byte [inizio allineato a BLOCCO, ...) del documento: almeno quanto + lo scarto dell'allineamento."""
@@ -1100,7 +1130,7 @@ async def _anteprime_zip(c):
         return
     STATO.update(fase='Telegram: cerco le anteprime dentro gli zip', fatti=0, totale=len(da_fare))
     from PIL import Image
-    async for x in _a_blocchi(c, da_fare):
+    async def uno(x):
         serve_img = 'anteprima_zip' not in x and (not x.get('miniatura') or x.get('anteprima_da') == 'file')
         prima = _segna(x)
         x.setdefault('anteprima_zip', '')
@@ -1132,10 +1162,7 @@ async def _anteprime_zip(c):
         except Exception as e:
             print('anteprima dentro zip', x['nome'], type(e).__name__, e, flush=True)
             _fallito(x, prima)
-        STATO['fatti'] += 1
-        if STATO['fatti'] % 10 == 0:
-            _INDICE['aggiornato'] = time.time()
-            _salva_indice()
+    await _in_parallelo(c, da_fare, uno, 6, rinfresca=True)
 
 
 async def _dentro_annidati(c, m, voci):
@@ -1244,7 +1271,7 @@ async def _anteprime_rar7z(c):
     if not da_fare:
         return
     STATO.update(fase='Telegram: anteprime dentro rar e 7z (scarico quelli piccoli)', fatti=0, totale=len(da_fare))
-    async for x in _a_blocchi(c, da_fare):
+    async def uno(x):
         serve_img = 'anteprima_zip' not in x and (not x.get('miniatura') or x.get('anteprima_da') == 'file')
         prima = _segna(x)
         x.setdefault('anteprima_zip', '')
@@ -1271,7 +1298,7 @@ async def _anteprime_rar7z(c):
                     fuori = os.path.join(td, 'fuori')
                     os.makedirs(fuori, exist_ok=True)
                     for comando in scomp:
-                        subprocess.run(comando(arch, fuori), capture_output=True, timeout=180,
+                        await asyncio.to_thread(subprocess.run, comando(arch, fuori), capture_output=True, timeout=180,
                                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
                         if os.listdir(fuori):
                             break
@@ -1300,9 +1327,7 @@ async def _anteprime_rar7z(c):
             import traceback
             print('anteprima rar/7z', x['nome'], type(e).__name__, e, traceback.format_exc(limit=-2), flush=True)
             _fallito(x, prima)
-        STATO['fatti'] += 1
-        _INDICE['aggiornato'] = time.time()
-        _salva_indice()
+    await _in_parallelo(c, da_fare, uno, 3, rinfresca=True)
 
 
 async def _guarda_dentro(c):
@@ -1315,21 +1340,7 @@ async def _guarda_dentro(c):
     if not da_fare:
         return
     STATO.update(fase='Telegram: guardo dentro gli archivi', fatti=0, totale=len(da_fare))
-    per_chat = {}
-    for x in da_fare:
-        if (x['chat'], x['msg']) not in _MSG:
-            per_chat.setdefault(x['chat'], set()).add(x['msg'])
-    from telethon.tl.types import InputMessagesFilterDocument
-    for chat, ids in per_chat.items():
-        try:
-            ent = await c.get_entity(chat)
-            async for v in c.iter_messages(ent, filter=InputMessagesFilterDocument, min_id=min(ids) - 1,
-                                           max_id=max(ids) + 1):
-                if v.id in ids:
-                    _MSG[(chat, v.id)] = v
-        except Exception as e:
-            print('archivi telegram', chat, e, flush=True)
-    for x in da_fare:
+    async def uno(x):
         m = _MSG.get((x['chat'], x['msg']))
         nomi = []
         try:
@@ -1356,10 +1367,7 @@ async def _guarda_dentro(c):
                 conta[e] = conta.get(e, 0) + 1
         x['contenuto'] = {'ext': conta, 'nomi': [n for n in nomi if not n.endswith('/')][:60], 'letto': bool(nomi),
                           'riprovato': 'contenuto' in x, 'annidati': any(' › ' in n for n in nomi), 'v': CONTENUTO_V}
-        STATO['fatti'] += 1
-        if STATO['fatti'] % 20 == 0:
-            _INDICE['aggiornato'] = time.time()
-            _salva_indice()
+    await _in_parallelo(c, da_fare, uno, 6, rinfresca=True, solo_mancanti=True)
 
 
 def _disegni_dentro(x):
@@ -1485,7 +1493,7 @@ def foto_grande(k, msg_id=0, lato=2600):
             m = await c.get_messages(await c.get_entity(x['chat']), ids=msg_id)
         if not m:
             return None
-        return await c.download_media(m.photo or m, file=bytes)
+        return await _media(c, m.photo or m, file=bytes)
     dati = _esegui(f(), 120)
     if not dati:
         return None
