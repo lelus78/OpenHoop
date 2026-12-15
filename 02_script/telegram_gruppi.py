@@ -718,6 +718,32 @@ def disegna_ricamo(ext, raw):
     return im, info
 
 
+def _bassa_priorita():
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL
+    except Exception:
+        pass
+
+
+_POOL = []
+
+
+async def _disegna(ext, raw):
+    """disegna_ricamo in processi a parte: è Python puro (~0,4 s a disegno) e nel ciclo di Telegram fermava anche
+    i download (45 disegni al minuto). Così usa più core, a priorità bassa, e i download vanno avanti."""
+    from concurrent.futures.process import BrokenProcessPool
+    try:
+        if not _POOL:
+            from concurrent.futures import ProcessPoolExecutor
+            _POOL.append(ProcessPoolExecutor(max_workers=max(2, min(8, (os.cpu_count() or 4) - 4)),
+                                             initializer=_bassa_priorita))
+        return await asyncio.get_running_loop().run_in_executor(_POOL[0], disegna_ricamo, ext, raw)
+    except (BrokenProcessPool, RuntimeError, OSError):
+        _POOL.clear()
+        return await asyncio.to_thread(disegna_ricamo, ext, raw)
+
+
 def _salva_disegno(x, im, info, suffisso='r', copertina=True):
     nome = f'{x["chat"]}_{x["msg"]}_{suffisso}.webp'
     os.makedirs(DIR_MIN, exist_ok=True)
@@ -749,12 +775,12 @@ async def _anteprime_ricamo(c):
             m = _MSG.get((x['chat'], x['msg']))
             if m and m.document:
                 raw = await _media(c, m, file=bytes)
-                r = disegna_ricamo(os.path.splitext(x['nome'])[1].lower(), raw) if raw else None
+                r = await _disegna(os.path.splitext(x['nome'])[1].lower(), raw) if raw else None
                 if r:
                     _salva_disegno(x, *r)
         except Exception as e:
             print('anteprima ricamo', x['nome'], e, flush=True)
-    await _in_parallelo(c, da_fare, uno, 4, rinfresca=True, solo_mancanti=True)
+    await _in_parallelo(c, da_fare, uno, 12, rinfresca=True, solo_mancanti=True)   # i disegni nei processi
 
 
 def pulisci_min():
@@ -1145,7 +1171,7 @@ async def _anteprime_zip(c):
                     x['ricamo'] = {}                            # provato: non si riprova a ogni lettura
                     v = _ricamo_piccolo(voci)
                     dati = await _estrai_voce(c, m, v) if v else None
-                    r = disegna_ricamo(os.path.splitext(v['nome'])[1].lower(), dati) if dati else None
+                    r = await _disegna(os.path.splitext(v['nome'])[1].lower(), dati) if dati else None
                     if r:                                       # disegnato dai punti, con misure, colori e firma
                         _salva_disegno(x, *r, suffisso='z', copertina=serve_img)
                         if serve_img:
@@ -1310,7 +1336,7 @@ async def _anteprime_rar7z(c):
                             dati = f.read()
                         e2 = os.path.splitext(scelta)[1].lower()
                         if e2 in LEGGIBILI:
-                            r = disegna_ricamo(e2, dati)
+                            r = await _disegna(e2, dati)
                             if r:
                                 _salva_disegno(x, *r, suffisso='z', copertina=serve_img)
                                 if serve_img:
