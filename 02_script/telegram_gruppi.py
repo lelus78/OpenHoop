@@ -72,8 +72,17 @@ def _registro():
     try:
         os.makedirs(DIR, exist_ok=True)
         # al massimo ~10 MB (prima cresceva per sempre: 56 MB dopo pochi giorni)
-        h = logging.handlers.RotatingFileHandler(os.path.join(DIR, 'telegram.log'), maxBytes=5_000_000,
-                                                 backupCount=1, encoding='utf-8', delay=True)
+        class Ruota(logging.handlers.RotatingFileHandler):
+            def doRollover(self):        # file tenuto da un altro processo (il programma vecchio che si chiude): dopo
+                try:
+                    super().doRollover()
+                except OSError:
+                    if self.stream is None:
+                        self.stream = self._open()
+
+            def handleError(self, record):
+                pass                     # niente tracce di errore nel registro di OpenHoop
+        h = Ruota(os.path.join(DIR, 'telegram.log'), maxBytes=5_000_000, backupCount=1, encoding='utf-8', delay=True)
         h.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
         lg = logging.getLogger('telethon')
         lg.setLevel(logging.INFO)
@@ -83,7 +92,8 @@ def _registro():
         pass
 
 
-_registro()
+if __import__('multiprocessing').current_process().name == 'MainProcess':
+    _registro()                          # i processi del disegno non aprono il registro (la rotazione falliva)
 
 _LOOP = None
 _CLIENT = {'c': None, 'utente': '', 'telefono': ''}
@@ -169,6 +179,7 @@ def carica():
     _ripara_disegni()
     if rifare and ricalcola():          # dal registro, senza Telegram
         _DENTRO.clear()
+    MODIFICHE[0] += 1                   # indice (ri)caricato: l'elenco per la pagina si rifà (prima restava quello vecchio)
 
 
 def _ripara_disegni():
@@ -1661,4 +1672,8 @@ def apri_in_telegram(k):
     return False
 
 
-carica()
+# solo nel programma: i processi che disegnano le anteprime importano questo file e caricavano anche loro
+# l'indice da 200 MB (14 processi = ~14 GB e secondi di processore buttati) e aprivano telegram.log
+import multiprocessing as _mp
+if _mp.current_process().name == 'MainProcess':
+    carica()
