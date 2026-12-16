@@ -4052,11 +4052,24 @@ def tg_voci():
                     x["hai"] = "si"                         # ce l'hai in un altro formato
                 if not x.get("miniatura"):
                     x["miniatura"] = next((y["miniatura"] for y in g if y.get("miniatura")), None)
+                if any(y.get("visto") for y in g):
+                    x["visto"] = max(y.get("visto") or 0 for y in g)
             x["_cerca"] = (x["titolo"] + " " + x["nome"] + " " + (x.get("testo") or "")).lower()
             x["_tipo"] = "altro" if x["tipo"] in TG_ALTRO else x["tipo"]
             x["_min"] = _tg_min_di(x)
             voci.append(x)
         voci.sort(key=lambda x: -x["data"])
+        # «invii»: file mandati di fila nello stesso gruppo (al massimo 10 minuti fra uno e l'altro) = una collezione
+        per_chat = {}
+        for x in voci:
+            per_chat.setdefault(x["chat"], []).append(x)
+        for lista in per_chat.values():
+            lista.sort(key=lambda x: x["data"])
+            inizio = None
+            for a, b in zip([None] + lista, lista):
+                if a is None or b["data"] - a["data"] > 600:
+                    inizio = f'{b["chat"]}_{b["msg"]}'
+                b["_invio"] = inizio
         _TGL.update(chiave=ch, voci=voci, gruppi=sorted({x["gruppo"] for x in voci}, key=str.lower),
                     nuovi_ric=sum(1 for x in voci if x["_tipo"] == "ricamo" and x["hai"] not in ("si", "nome")))
         return voci
@@ -4265,6 +4278,41 @@ def _tg_maschera_nome(voci, concetti):
     return m
 
 
+def _tg_collezioni(scelti, minimo=4):
+    """I file di uno stesso invio (almeno 4 fra quelli mostrati) diventano una scheda sola, al posto del primo."""
+    conta = {}
+    for x in scelti:
+        conta[x["_invio"]] = conta.get(x["_invio"], 0) + 1
+    out, fatte = [], {}
+    for x in scelti:
+        c = x["_invio"]
+        if conta[c] < minimo:
+            out.append(x)
+            continue
+        if c not in fatte:
+            fatte[c] = {"id": "inv:" + c, "collezione": c, "membri": [], "gruppo": x["gruppo"], "data": x["data"],
+                        "tipo": x["tipo"], "est": x["est"], "byte": 0, "hai": "", "_invio": c}
+            out.append(fatte[c])
+        fatte[c]["membri"].append(x)
+    for v in fatte.values():
+        m = v.pop("membri")
+        v["n"] = len(m)
+        v["ids"] = [x["id"] for x in m]
+        v["anteprime"] = [x["miniatura"] for x in m if x.get("miniatura")][:4]
+        v["byte"] = sum(x["byte"] or 0 for x in m)
+        v["formati"] = sorted({x["est"] for x in m})
+        tit = [x["titolo"] for x in m]
+        pref = os.path.commonprefix([t.lower() for t in tit]).rstrip(" -_.0123456789(")
+        v["titolo"] = tit[0][:len(pref)].strip() if len(pref) >= 4 else ""
+        if not v["titolo"]:                                 # se no la prima riga della descrizione nel gruppo
+            riga = next((r.strip() for x in m for r in (x.get("testo") or "").splitlines() if len(r.strip()) >= 4), "")
+            v["titolo"] = riga[:70]
+        if any(x.get("visto") for x in m):
+            v["visto"] = max(x.get("visto") or 0 for x in m)
+        v["hai"] = "si" if all(x["hai"] in ("si", "nome") or x.get("in_libreria") for x in m) else ""
+    return out
+
+
 def tg_lista(p):
     voci = tg_voci()
     q = [w for w in p.get("q", "").lower().split() if w]
@@ -4276,6 +4324,9 @@ def tg_lista(p):
     # per significato (SigLIP): «volpe» trova le volpi anche se il file si chiama «raposa» o «Esp79844-3»;
     # «Simili a questo»: i disegni con la miniatura più somigliante
     sv, soglia, simili = None, None, p.get("simili", "")
+    dopo = int(float(p.get("dopo") or 0))                   # ultima visita della pagina: per le Novità
+    solo_novita, invio = p.get("novita") == "1", p.get("invio", "")
+    insieme = p.get("insieme") == "1" and not invio
     if simili:
         j = None
         if simili.startswith("lib:"):                       # un disegno della libreria: le sue versioni su Telegram
@@ -4354,7 +4405,15 @@ def tg_lista(p):
 
     conta = {"ricamo": 0, "incerto": 0, "altro": 0}
     nascosti, scelti = 0, []
+    novita = 0
     for k, x in enumerate(voci):
+        if invio and x["_invio"] != invio:
+            continue
+        nuovo = dopo and (x.get("visto") or 0) > dopo
+        if nuovo and x["_tipo"] == "ricamo" and x["hai"] not in ("si", "nome"):
+            novita += 1
+        if solo_novita and not nuovo:
+            continue
         if simili and (sv is None or sv[k] < soglia):
             continue
         if nuovi and x["hai"] in ("si", "nome"):
@@ -4378,6 +4437,8 @@ def tg_lista(p):
         # prima chi ha le parole nel nome (dal più recente), poi i più somiglianti
         scelti.sort(key=lambda kx: (0, 0) if nome_ok is not None and nome_ok[kx[0]] else (1, -sv[kx[0]]))
     scelti = [x for _k, x in scelti]
+    if insieme and not q and not simili:
+        scelti = _tg_collezioni(scelti)
     area = lambda x: (lambda m: m[0] * m[1] if m else 1e12)((x.get("ricamo") or {}).get("misure"))
     if o == "s":
         scelti.sort(key=area)
@@ -4388,10 +4449,13 @@ def tg_lista(p):
     elif o == "a":
         scelti.sort(key=lambda x: x["titolo"].lower())
     pagina = [{k: v for k, v in x.items() if not k.startswith("_")} for x in scelti[da:da + n]]
+    for y, x in zip(pagina, scelti[da:da + n]):
+        if dopo and (x.get("visto") or 0) > dopo:
+            y["nuovo"] = True
     nuovi_ric = _TGL.get("nuovi_ric", 0)
     return {"file": pagina, "visti": len(scelti), "conta": conta, "nascosti": nascosti, "totale": len(voci),
             "gruppi": _TGL["gruppi"], "nuovi_ricami": nuovi_ric, "aggiornato": TG._INDICE["aggiornato"], "metti": _TG_METTI,
-            "significato": sv is not None, "pronti": len(_TGE["nomi"])}
+            "significato": sv is not None, "pronti": len(_TGE["nomi"]), "novita": novita}
 
 
 def tg_azione(azione, b):
@@ -5851,6 +5915,20 @@ if __name__ == "__main__":
                 except Exception as e:
                     print("telegram: elenco non preparato", e, flush=True)
             threading.Thread(target=_tg_avvio, daemon=True).start()
+
+            def _tg_da_solo():
+                # Novità da sole: ogni 3 ore (la prima 10 minuti dopo l'avvio) cerca i disegni nuovi nei gruppi
+                time.sleep(600)
+                while True:
+                    try:
+                        ore = float(TG.impostazioni().get("auto_ore", 3) or 0)
+                        if ore and TG.impostazioni()["gruppi"] and TG.credenziali() and not TG.STATO["attivo"] \
+                                and time.time() - TG._INDICE.get("aggiornato", 0) > ore * 3600 - 300 and TG.stato().get("connesso"):
+                            TG.scansiona()
+                    except Exception as e:
+                        print("telegram: ricerca automatica", e, flush=True)
+                    time.sleep(1800)
+            threading.Thread(target=_tg_da_solo, daemon=True).start()
         imp_riprendi()                                     # importazione interrotta da un riavvio: riparte
     if clip_da_fare():                                      # ricerca per significato: si prepara da sola
         try:

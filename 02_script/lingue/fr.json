@@ -1293,5 +1293,11 @@
  "Preparo la ricerca per significato: {} di {}": "Préparation de la recherche par sens : {} sur {}",
  "Simili su Telegram": "Semblables sur Telegram",
  "Cerca nei tuoi gruppi Telegram i disegni che gli somigliano (altre versioni, varianti, lo stesso in altri formati)": "Cherche dans vos groupes Telegram les motifs qui lui ressemblent (autres versions, variantes, le même dans d'autres formats)",
- "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "Aucun motif semblable parmi ceux déjà préparés pour la recherche par sens ({} pour l'instant) : réessayez plus tard."
+ "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "Aucun motif semblable parmi ceux déjà préparés pour la recherche par sens ({} pour l'instant) : réessayez plus tard.",
+ "Solo i disegni arrivati dall'ultima volta che hai aperto questa pagina": "Seulement les motifs arrivés depuis votre dernière visite de cette page",
+ "I file mandati insieme nello stesso gruppo (almeno 4) diventano una scheda sola": "Les fichiers envoyés ensemble dans le même groupe (au moins 4) forment une seule carte",
+ "Raggruppa per invio": "Regrouper par envoi",
+ "{} disegni mandati insieme": "{} motifs envoyés ensemble",
+ "Scegli tutti i disegni di questo invio": "Sélectionner tous les motifs de cet envoi",
+ "nuovo": "nouveau"
 }

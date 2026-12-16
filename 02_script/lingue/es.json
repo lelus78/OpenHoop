@@ -1293,5 +1293,11 @@
  "Preparo la ricerca per significato: {} di {}": "Preparando la búsqueda por significado: {} de {}",
  "Simili su Telegram": "Parecidos en Telegram",
  "Cerca nei tuoi gruppi Telegram i disegni che gli somigliano (altre versioni, varianti, lo stesso in altri formati)": "Busca en tus grupos de Telegram los diseños que se le parecen (otras versiones, variantes, el mismo en otros formatos)",
- "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "Ningún diseño parecido entre los ya preparados para la búsqueda por significado ({} por ahora): vuelve a intentarlo más tarde."
+ "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "Ningún diseño parecido entre los ya preparados para la búsqueda por significado ({} por ahora): vuelve a intentarlo más tarde.",
+ "Solo i disegni arrivati dall'ultima volta che hai aperto questa pagina": "Solo los diseños llegados desde la última vez que abriste esta página",
+ "I file mandati insieme nello stesso gruppo (almeno 4) diventano una scheda sola": "Los archivos enviados juntos en el mismo grupo (al menos 4) se agrupan en una sola tarjeta",
+ "Raggruppa per invio": "Agrupar por envío",
+ "{} disegni mandati insieme": "{} diseños enviados juntos",
+ "Scegli tutti i disegni di questo invio": "Seleccionar todos los diseños de este envío",
+ "nuovo": "nuevo"
 }

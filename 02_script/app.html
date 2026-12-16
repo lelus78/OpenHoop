@@ -490,6 +490,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .card .tick.tg { left: auto; right: 7px; }
 .tg-simili { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-simili svg { width: 13px; height: 13px; vertical-align: -2px; }
+.card .tg-et.nuovo { background: #b5532a; color: #fff; }
+.tg-novita:not(.on) { border-color: #b5532a; color: #b5532a; }
+.tg-mosaico { position: absolute; inset: 0; display: grid; gap: 2px; background: var(--line); }
+.tg-mosaico.n2, .tg-mosaico.n4 { grid-template-columns: 1fr 1fr; }
+.tg-mosaico.n3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.tg-mosaico.n3 img:first-child { grid-row: span 2; }
+.tg-mosaico img { width: 100%; height: 100%; object-fit: cover; background: #fff; min-height: 0; }
+.card.tg-coll { box-shadow: 4px 4px 0 -1px var(--surface), 4px 4px 0 0 var(--line); }
 .card .tg-et.hai { background: #5b625e; color: #fff; }
 .card .tg-et.fatto { background: #2e6b4f; color: #fff; }
 .card .ph .tg-est { position: absolute; inset: 0; display: grid; place-items: center; font: 800 2rem var(--f-display); color: var(--line); text-transform: uppercase; }
@@ -1217,11 +1225,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
       <div class="tg-barra">
         <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="tgQ" type="search" placeholder="Cerca: volpe, unicorno, Natale… (anche per significato)" autocomplete="off"></label>
         <button class="chip on tg-simili" id="tgSimili" hidden title="Togli e torna all'elenco"></button>
+        <button class="chip on tg-simili" id="tgInvio" hidden title="Togli e torna all'elenco"></button>
+        <button class="chip tg-novita" id="tgNovita" hidden title="Solo i disegni arrivati dall'ultima volta che hai aperto questa pagina"></button>
         <button class="chip on" data-tgtipo="ricamo">Ricami <span id="tgNRic"></span></button>
         <button class="chip" data-tgtipo="incerto" title="Archivi che non si riescono a guardare dentro senza scaricarli">Da capire <span id="tgNInc"></span></button>
         <button class="chip" data-tgtipo="altro" title="Grafica, laser, stampa 3D, schemi…">Altro <span id="tgNAlt"></span></button>
         <button class="chip on" id="tgNuovi" title="Nasconde i disegni che hai già in libreria (stesse misure, punti e forma) e, per quelli che non si possono controllare, quelli con lo stesso nome di un tuo disegno">Solo quelli che non ho</button>
         <button class="chip" id="tgConFoto">Con anteprima</button>
+        <button class="chip on" id="tgInsieme" title="I file mandati insieme nello stesso gruppo (almeno 4) diventano una scheda sola">Raggruppa per invio</button>
         <label class="sel"><select id="tgGruppo"></select></label>
         <label class="sel"><select id="tgTel" title="Solo i ricami che entrano nei tuoi telai (quelli di cui si conosce la misura)"></select></label>
         <label class="sel">Colori <select id="tgCol"><option value="0">tutti</option><option value="1">1</option><option value="3">fino a 3</option><option value="6">fino a 6</option><option value="10">fino a 10</option></select></label>
@@ -3726,7 +3737,10 @@ $("bImp").onclick = () => mostraImp(true);
 // telegram_gruppi.py: l'utente entra con il suo account, OpenHoop legge i gruppi scelti,
 // trova i file da ricamo (anche dentro zip/rar) con la foto o il disegno, «Metti in libreria» passa dall'importazione.
 const TG = { info: null, file: [], visti: 0, n: 0, tipo: "ricamo", nuovi: true, foto: false, gruppo: "", q: "", passo: "", timer: null, agg: 0,
-  tel: "", colmax: "0", ordina: "r", sel: new Set(), req: 0, gruppiK: null, telaiK: null };
+  tel: "", colmax: "0", ordina: "r", sel: new Set(), req: 0, gruppiK: null, telaiK: null,
+  dopo: null, novita: false, insieme: true, invio: null };
+// ultima visita della pagina Telegram: quello arrivato dopo è «Novità» (e il numero nel menu)
+const tgUltima = () => { try { return +localStorage.getItem("oh_tg_ultima") || 0; } catch (e) { return 0; } };
 const TG_PASSO = 120;
 const TG_ALTRO = new Set(["grafica", "laser", "3d"]);
 const tgPeso = b => b >= 1048576 ? (b / 1048576).toLocaleString(LOC, { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
@@ -3738,12 +3752,25 @@ function mostraTg(si) {
   $("bTg").classList.toggle("on", si);
   tgBarra();
   aggiornaStrumento();
-  if (si) { tgAggiorna(true); chiudiMenu(); }
+  if (si) {
+    if (TG.dopo == null) {                                   // per tutta la sessione: arrivati dall'ultima visita
+      TG.dopo = tgUltima();
+      try { localStorage.setItem("oh_tg_ultima", Math.floor(Date.now() / 1000)); } catch (e) { }
+    }
+    tgAggiorna(true); chiudiMenu();
+  }
 }
 $("bTg").onclick = () => mostraTg(true);
 // all'apertura: se Telegram è collegato la scheda dei disegni mostra «Simili su Telegram» (e il server prepara
 // in sottofondo la ricerca per significato)
-setTimeout(() => { if (!TG.info) api("/api/telegram").then(i => { if (!TG.info) TG.info = i; }).catch(() => { }); }, 4000);
+setTimeout(() => {
+  if (!TG.info) api("/api/telegram").then(i => {
+    if (!TG.info) TG.info = i;
+    // numero nel menu: ricami arrivati dall'ultima visita della pagina Telegram
+    if (i.connesso && i.gruppi?.length && tgUltima() && TG.dopo == null)
+      api("/api/telegram/file?n=1&dopo=" + tgUltima()).then(r => { if (TG.dopo == null) $("nTg").textContent = r.novita ? r.novita.toLocaleString(LOC) : ""; }).catch(() => { });
+  }).catch(() => { });
+}, 4000);
 $("bMenuTg").onclick = () => $("side").classList.toggle("open");
 async function tgAggiorna(conFile) {
   try { TG.info = await api("/api/telegram"); } catch (e) { TG.info = { disponibile: false, errore: e.message }; }
@@ -3803,7 +3830,8 @@ function tgLavoro() {
 async function tgCarica(modo = "") {
   const da = modo === "piu" ? TG.n : 0, n = modo === "ricarica" ? Math.min(1000, Math.max(TG_PASSO, TG.n)) : TG_PASSO;
   const p = new URLSearchParams({ q: TG.q.trim(), tipo: TG.tipo, nuovi: TG.nuovi ? 1 : 0, foto: TG.foto ? 1 : 0, gruppo: TG.gruppo,
-    tel: TG.tel, colmax: TG.colmax, ordina: TG.ordina, simili: TG.simili?.id || "", da, n });
+    tel: TG.tel, colmax: TG.colmax, ordina: TG.ordina, simili: TG.simili?.id || "", da, n,
+    dopo: TG.dopo || 0, novita: TG.novita ? 1 : 0, insieme: TG.insieme ? 1 : 0, invio: TG.invio?.id || "" });
   const id = ++TG.req;
   let r;
   try { r = await api("/api/telegram/file?" + p); } catch (e) { toast(e.message); return; }
@@ -3814,7 +3842,12 @@ async function tgCarica(modo = "") {
     TG.gruppiK = gk;
     $("tgGruppo").innerHTML = `<option value="">${t("Tutti i gruppi")}</option>` + r.gruppi.map(g => `<option ${g === TG.gruppo ? "selected" : ""} data-no-tr>${esc(g)}</option>`).join("");
   }
-  $("nTg").textContent = r.nuovi_ricami ? r.nuovi_ricami.toLocaleString(LOC) : "";
+  $("nTg").textContent = "";                               // visto: niente più numero nel menu fino alle prossime novità
+  $("tgNovita").hidden = !r.novita && !TG.novita;
+  $("tgNovita").textContent = t("Novità") + " " + (r.novita || 0).toLocaleString(LOC);
+  $("tgNovita").classList.toggle("on", TG.novita);
+  $("tgInvio").hidden = !TG.invio;
+  if (TG.invio) $("tgInvio").innerHTML = `${esc(TG.invio.titolo)} ${ico("x")}`;
   $("tgNRic").textContent = (r.conta.ricamo || 0).toLocaleString(LOC); $("tgNInc").textContent = (r.conta.incerto || 0).toLocaleString(LOC); $("tgNAlt").textContent = (r.conta.altro || 0).toLocaleString(LOC);
   document.querySelectorAll("[data-tgtipo]").forEach(b => b.classList.toggle("on", b.dataset.tgtipo === TG.tipo));
   $("tgInfo").textContent = !r.totale ? t("Nessun disegno trovato finora nei gruppi scelti: premi «Cerca disegni nuovi».")
@@ -3834,7 +3867,27 @@ async function tgCarica(modo = "") {
   if (modo === "") $("vTg").scrollTop = Math.min($("vTg").scrollTop, $("tgElenco").offsetTop);
 }
 function tgFiltra() { tgCarica(""); }
+function tgCartaInvio(x) {
+  const d = document.createElement("div");
+  d.className = "card tg-coll" + (x.ids.every(i => TG.sel.has(i)) ? " scelta" : "");
+  const im = x.anteprime.map(a => `<img src="${tgMin(a)}" alt="" loading="lazy" decoding="async">`).join("");
+  const tit = x.titolo || t("{} disegni mandati insieme").replace("{}", x.n);
+  d.innerHTML = `<div class="ph"><div class="tg-mosaico n${Math.min(4, x.anteprime.length)}">${im}</div>
+      <span class="tg-et ${x.hai === "si" ? "fatto" : ""}">${x.hai === "si" ? t("ce l'hai già") : t("{} disegni").replace("{}", x.n)}</span>
+      <span class="tick tg" title="${esc(t("Scegli tutti i disegni di questo invio"))}">${ico("check")}</span></div>
+    <div class="nm" data-no-tr title="${esc(tit)}">${esc(tit)}</div>
+    <div class="mt" data-no-tr>${esc(x.formati.map(e => e.toUpperCase()).join(" · "))} · ${tgPeso(x.byte)} · ${esc(x.gruppo)}</div>`;
+  const tutti = () => { const on = !x.ids.every(i => TG.sel.has(i)); x.ids.forEach(i => on ? TG.sel.add(i) : TG.sel.delete(i)); d.classList.toggle("scelta", on); tgBarra(); };
+  d.querySelector(".tick").onclick = e => { e.stopPropagation(); tutti(); };
+  d.onclick = e => {
+    if (TG.sel.size || e.ctrlKey || e.metaKey || e.shiftKey) return tutti();
+    TG.invio = { id: x.collezione, titolo: (x.titolo || x.gruppo) + " · " + t("{} disegni").replace("{}", x.n) };
+    tgFiltra(); $("vTg").scrollTop = 0;
+  };
+  return d;
+}
 function tgCarta(x) {
+  if (x.collezione) return tgCartaInvio(x);
   const d = document.createElement("div");
   d.className = "card" + (TG.sel.has(x.id) ? " scelta" : "");
   const m = TG.info?.metti?.[x.id], r = x.ricamo || {};
@@ -3842,7 +3895,8 @@ function tgCarta(x) {
     : x.in_libreria ? `<span class="tg-et fatto">${t("in libreria")}</span>`
     : x.hai === "si" ? `<span class="tg-et fatto">${t("ce l'hai già")}</span>`
     : x.hai === "parte" ? `<span class="tg-et hai">${t("uno ce l'hai")}</span>`
-    : x.hai === "nome" ? `<span class="tg-et hai">${t("forse ce l'hai")}</span>` : "";
+    : x.hai === "nome" ? `<span class="tg-et hai">${t("forse ce l'hai")}</span>`
+    : x.nuovo ? `<span class="tg-et nuovo">${t("nuovo")}</span>` : "";
   const fmt = [x.est, ...(x.formati || []).map(f => f.est)].filter((e, k, a) => a.indexOf(e) === k).map(e => e.toUpperCase()).join(" · ");
   d.innerHTML = `<div class="ph">${x.miniatura ? `<img src="${tgMin(x.miniatura)}" alt="" loading="lazy" decoding="async">` : `<div class="tg-est">${esc(x.est)}</div>`}
       ${et}${r.misure ? `<span class="tg-misura">${fMM(r.misure[0], r.misure[1], 0)}</span>` : ""}
@@ -3862,10 +3916,11 @@ function tgScegli(id, d) {
 function tgBarra() {
   $("tgBar").hidden = !TG.sel.size || $("vTg").hidden;
   $("tgNSel").textContent = TG.sel.size.toLocaleString(LOC);
-  $("tgSelTutti").hidden = TG.file.every(x => TG.sel.has(x.id));
+  $("tgSelTutti").hidden = TG.file.every(x => tgIds(x).every(i => TG.sel.has(i)));
 }
 function tgSvuota() { TG.sel.clear(); document.querySelectorAll("#tgGriglia .card.scelta").forEach(c => c.classList.remove("scelta")); tgBarra(); }
-$("tgSelTutti").onclick = () => { TG.file.forEach(x => TG.sel.add(x.id)); document.querySelectorAll("#tgGriglia .card").forEach(c => c.classList.add("scelta")); tgBarra(); };
+function tgIds(x) { return x.collezione ? x.ids : [x.id]; }   // una collezione = tutti i suoi file
+$("tgSelTutti").onclick = () => { TG.file.forEach(x => tgIds(x).forEach(i => TG.sel.add(i))); document.querySelectorAll("#tgGriglia .card").forEach(c => c.classList.add("scelta")); tgBarra(); };
 $("tgSelVuota").onclick = tgSvuota;
 $("tgSelMetti").onclick = async () => {
   const ids = [...TG.sel];
@@ -3878,6 +3933,9 @@ function tgTogliSimili() {
   TG.simili = null;
 }
 $("tgSimili").onclick = () => { tgTogliSimili(); tgFiltra(); };
+$("tgInvio").onclick = () => { TG.invio = null; tgFiltra(); };
+$("tgNovita").onclick = () => { TG.novita = !TG.novita; tgFiltra(); };
+$("tgInsieme").onclick = () => { TG.insieme = !TG.insieme; $("tgInsieme").classList.toggle("on", TG.insieme); tgFiltra(); };
 $("tgQ").oninput = () => { TG.q = $("tgQ").value; if (TG.simili) tgTogliSimili(); clearTimeout(TG.tq); TG.tq = setTimeout(tgFiltra, 250); };
 document.querySelectorAll("[data-tgtipo]").forEach(b => b.onclick = () => { TG.tipo = b.dataset.tgtipo; tgFiltra(); });
 $("tgNuovi").onclick = () => { TG.nuovi = !TG.nuovi; $("tgNuovi").classList.toggle("on", TG.nuovi); tgFiltra(); };
@@ -3914,7 +3972,7 @@ function tgApriFile(x) {
   $("tgfTitolo").textContent = x.titolo;
   $("tgfCorpo").innerHTML = `<div class="tg-dett">
       <div><div class="tg-vista" id="tgfVista">${imm.length ? `<img id="tgfImg" src="${esc(imm[0].grande)}" alt="">` : `<span class="hint">${t("Nessuna immagine per questo file")}</span>`}</div>
-        ${imm.length > 1 ? `<div class="tg-striscia">${imm.map((m, k) => `<button type="button" data-tgi="${k}" aria-current="${k === 0}" title="${esc(m.nome)}"><img src="${esc(m.min)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>
+        ${imm.length > 1 ? `<div class="tg-striscia">${imm.map((m, k) => `<button type="button" data-tgi="${k}" aria-current="${k === 0}" title="${esc(m.nome)}"><img src="${esc(m.min)}" alt="" loading="lazy" onerror="this.parentNode.hidden=true"></button>`).join("")}</div>` : ""}</div>
       <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
         <table class="tg-spec" data-no-tr>${righe.map(rg => `<tr><th>${esc(rg[0])}</th><td>${esc(rg[1])}</td></tr>`).join("")}</table>
         ${x.in_libreria ? "" : x.hai === "si" ? `<div class="hint">${t("Ce l'hai già in libreria: stesse misure, stessi punti e stessa forma.")}</div>`

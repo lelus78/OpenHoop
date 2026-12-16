@@ -1293,5 +1293,11 @@
  "Preparo la ricerca per significato: {} di {}": "Preparing search by meaning: {} of {}",
  "Simili su Telegram": "Similar on Telegram",
  "Cerca nei tuoi gruppi Telegram i disegni che gli somigliano (altre versioni, varianti, lo stesso in altri formati)": "Search your Telegram groups for designs that look like it (other versions, variants, the same in other formats)",
- "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "No similar design among those already prepared for search by meaning ({} so far): try again later."
+ "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "No similar design among those already prepared for search by meaning ({} so far): try again later.",
+ "Solo i disegni arrivati dall'ultima volta che hai aperto questa pagina": "Only designs that arrived since you last opened this page",
+ "I file mandati insieme nello stesso gruppo (almeno 4) diventano una scheda sola": "Files sent together in the same group (at least 4) become a single card",
+ "Raggruppa per invio": "Group by post",
+ "{} disegni mandati insieme": "{} designs sent together",
+ "Scegli tutti i disegni di questo invio": "Select all designs in this post",
+ "nuovo": "new"
 }

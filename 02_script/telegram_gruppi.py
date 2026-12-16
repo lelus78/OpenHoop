@@ -68,9 +68,12 @@ MODIFICHE = [0]   # cresce a ogni salvataggio dell'indice: il server rifà l'ele
 def _registro():
     """Avvisi di Telethon (es. "sleeping for 60s" = attesa imposta da Telegram) in telegram\\telegram.log."""
     import logging
+    import logging.handlers
     try:
         os.makedirs(DIR, exist_ok=True)
-        h = logging.FileHandler(os.path.join(DIR, 'telegram.log'), encoding='utf-8')
+        # al massimo ~10 MB (prima cresceva per sempre: 56 MB dopo pochi giorni)
+        h = logging.handlers.RotatingFileHandler(os.path.join(DIR, 'telegram.log'), maxBytes=5_000_000,
+                                                 backupCount=1, encoding='utf-8', delay=True)
         h.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
         lg = logging.getLogger('telethon')
         lg.setLevel(logging.INFO)
@@ -100,8 +103,17 @@ def disponibile():
         return False
 
 
+try:
+    import orjson                        # l'indice pesa ~200 MB: scrittura 0,4 s invece di 2,9 (e il programma non si ferma)
+except ImportError:
+    orjson = None
+
+
 def _leggi_json(p, predef):
     try:
+        if orjson:
+            with open(p, 'rb') as f:
+                return orjson.loads(f.read())
         with open(p, encoding='utf-8') as f:
             return json.load(f)
     except (OSError, ValueError):
@@ -111,8 +123,12 @@ def _leggi_json(p, predef):
 def _scrivi_json(p, dati):
     os.makedirs(DIR, exist_ok=True)
     tmp = p + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(dati, f, ensure_ascii=False)
+    if orjson:
+        with open(tmp, 'wb') as f:
+            f.write(orjson.dumps(dati, option=orjson.OPT_NON_STR_KEYS))
+    else:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(dati, f, ensure_ascii=False)
     # Windows: l'antivirus o l'indicizzazione tengono il file un attimo (WinError 32/5) e la lettura dei gruppi
     # si fermava del tutto. Si riprova per qualche secondo.
     for i in range(20):
@@ -135,6 +151,7 @@ def carica():
         # regole nuove: quello che non dipende dalle regole (dentro gli archivi, anteprime da zip) si tiene
         _DENTRO.update({k: x for k, x in d.get('file', {}).items()
                         if x.get('contenuto', {}).get('v') == CONTENUTO_V or x.get('anteprima_da') == 'zip'})
+        _VISTI.update({k: x['visto'] for k, x in d.get('file', {}).items() if x.get('visto')})
         d = {**d, 'file': {}}
     _INDICE.update(file=d.get('file', {}), ultimo=d.get('ultimo', {}), aggiornato=d.get('aggiornato', 0),
                    riprova=d.get('riprova', 0))
@@ -149,8 +166,36 @@ def carica():
             if x.get('foto_msg') and not x.get('anteprima_da') and not x.get('miniatura'):
                 x['anteprima_da'] = 'foto'     # foto «vuote» per il difetto di Telethon sulle misure: si riprovano
         _INDICE['riprova'] = RIPROVA
+    _ripara_disegni()
     if rifare and ricalcola():          # dal registro, senza Telegram
         _DENTRO.clear()
+
+
+def _ripara_disegni():
+    """Disegni (e miniature) segnati nell'indice ma non più sul disco: si tolgono, così la pagina non mostra
+    riquadri vuoti, e i disegni dai punti si rifanno in sottofondo, per ultimi (vedi _anteprime_ricamo)."""
+    try:
+        ci_sono = set(os.listdir(DIR_MIN))
+    except OSError:
+        return
+    n = 0
+    for x in _INDICE['file'].values():
+        d = x.get('disegno')
+        if d and os.path.basename(d) not in ci_sono:
+            x.pop('disegno')
+            if x.get('miniatura') == d:
+                x.pop('miniatura')
+                x['anteprima_da'] = ''
+            if (x.get('ricamo') or {}).get('firma'):
+                x['ridisegna'] = True
+            n += 1
+        elif x.get('miniatura') and os.path.basename(x['miniatura']) not in ci_sono:
+            x.pop('miniatura')
+            if x.get('anteprima_da') == 'foto':
+                pass                                        # la foto si riscarica (anteprima_da resta 'foto')
+            n += 1
+    if n:
+        print(f'telegram: {n} anteprime mancanti sul disco, da rifare', flush=True)
 
 
 def impostazioni():
@@ -476,10 +521,16 @@ async def _scansiona_chat(c, ent, nome_chat):
     from telethon.utils import get_peer_id
     chat = get_peer_id(ent)              # -100... per i canali: con l'id "nudo" Telethon cercherebbe un utente
     chiave = str(chat)
-    reg = _leggi_reg(chat)
-    dal = _INDICE['ultimo'].get(chiave, 0) if reg['msg'] else 0
-    reg['meta'] = {'nome': nome_chat, 'username': getattr(ent, 'username', None) or '',
-                   'tipo': type(ent).__name__, 'id_ent': ent.id, 'canale': bool(getattr(ent, 'broadcast', False))}
+    meta = {'nome': nome_chat, 'username': getattr(ent, 'username', None) or '',
+            'tipo': type(ent).__name__, 'id_ent': ent.id, 'canale': bool(getattr(ent, 'broadcast', False))}
+    # il registro (decine di MB nei gruppi grandi) si legge solo se arriva qualcosa di nuovo: prima a ogni
+    # lettura si rileggeva, riscriveva e riabbinava tutto anche senza messaggi nuovi (~15 s a gruppo)
+    reg = None
+    if _INDICE['ultimo'].get(chiave) and os.path.exists(_f_reg(chat)):
+        dal = _INDICE['ultimo'][chiave]
+    else:
+        reg = _leggi_reg(chat)
+        dal = _INDICE['ultimo'].get(chiave, 0) if reg['msg'] else 0
     nuovi_doc = []
     async for m in c.iter_messages(ent, filter=InputMessagesFilterDocument, min_id=dal):
         f = m.file
@@ -487,6 +538,8 @@ async def _scansiona_chat(c, ent, nome_chat):
         _MSG[(chat, m.id)] = m
         if not f:
             continue
+        if reg is None:
+            reg = _leggi_reg(chat)
         if _e_immagine(m):
             reg['msg'][str(m.id)] = _grezzo(m, 'img')
         elif f.name and os.path.splitext(f.name)[1].lower() in ESTENSIONI:
@@ -504,8 +557,13 @@ async def _scansiona_chat(c, ent, nome_chat):
                 _MSG[(chat, v.id)] = v
             elif not v.media and (v.message or '').strip():
                 reg['msg'][str(v.id)] = _grezzo(v, 'txt')
-    _scrivi_reg(chat, reg)
-    return _abbina(chat, reg)
+    if reg is None:
+        return False                     # niente di nuovo: indice e registro restano come sono
+    if reg['meta'] != meta or reg['msg'] or nuovi_doc:
+        reg['meta'] = meta
+        _scrivi_reg(chat, reg)
+    _abbina(chat, reg)
+    return True
 
 
 def _link_meta(meta, msg_id):
@@ -516,7 +574,10 @@ def _link_meta(meta, msg_id):
     return ''
 
 
-def _abbina(chat, reg=None):
+_VISTI = {}   # id -> quando è arrivato in OpenHoop (si tiene anche quando l'indice si rifà con regole nuove)
+
+
+def _abbina(chat, reg=None, nuovi_ora=True):
     """Dal registro: per ogni file la sua foto (album, o foto/testo che lo precedono), altre foto, descrizione.
     Tiene quello che non dipende dalle regole: miniatura già scaricata (se è la stessa foto), contenuto degli
     archivi, scaricato. Nessuna richiesta a Telegram."""
@@ -538,6 +599,10 @@ def _abbina(chat, reg=None):
             testi[m.id] = m
     if not docs:
         return 0
+    # «visto» = quando il file è arrivato in OpenHoop (per le Novità). Un gruppo appena aggiunto non porta novità:
+    # i suoi file sono vecchi, solo nuovi per noi
+    gia_letto = nuovi_ora and str(chat) in _INDICE['ultimo']
+    adesso = int(time.time())
     per_album = {}
     for v in vicini.values():
         if v.grouped_id:
@@ -597,9 +662,14 @@ def _abbina(chat, reg=None):
             'anteprima_da': 'foto' if foto else ('file' if m.thumbs else ''),
         }
         # 'disegno' = anteprima disegnata dai punti del file, 'ricamo' = misure/punti/colori letti dal file
-        for campo in ('contenuto', 'scaricato', 'disegno', 'ricamo', 'in_libreria'):
+        for campo in ('contenuto', 'scaricato', 'disegno', 'ricamo', 'in_libreria', 'ridisegna', 'visto'):
             if campo in vecchio:
                 nuovo[campo] = vecchio[campo]
+        if 'visto' not in nuovo:
+            if _VISTI.get(k):
+                nuovo['visto'] = _VISTI[k]
+            elif gia_letto and k not in _INDICE['file']:
+                nuovo['visto'] = adesso
         if vecchio.get('disegno') and not foto:                        # il disegno vale più della miniatura del file
             nuovo.update(miniatura=vecchio['disegno'], anteprima_da='ricamo')
         elif vecchio.get('anteprima_da') == 'zip' and not foto:          # anteprima presa da dentro lo zip
@@ -628,7 +698,7 @@ def ricalcola():
     if not scelti or any(g not in chat_reg for g in scelti):
         return False
     for g in scelti:
-        _abbina(g)
+        _abbina(g, nuovi_ora=False)
     _INDICE['aggiornato'] = time.time()
     _salva_indice()
     return True
@@ -789,12 +859,27 @@ async def _anteprime_ricamo(c):
     """File da ricamo piccoli (quasi tutti: un PES pesa 20-300 KB): si scaricano e si disegnano dai punti, con
     misure, punti e colori veri. Prima quelli senza foto nel gruppo."""
     da_fare = [x for x in _INDICE['file'].values() if os.path.splitext(x['nome'])[1].lower() in LEGGIBILI
-               and 0 < (x.get('byte') or 0) < PICCOLO_RICAMO and _senza_firma(x)]
+               and 0 < (x.get('byte') or 0) < PICCOLO_RICAMO and (_senza_firma(x) or x.get('ridisegna'))]
     if not da_fare:
         return
-    da_fare.sort(key=lambda x: x.get('anteprima_da') == 'foto')
+    # prima quelli senza foto nel gruppo, per ultimi i disegni da rifare (misure e punti li hanno già)
+    da_fare.sort(key=lambda x: (bool(x.get('ridisegna')), x.get('anteprima_da') == 'foto'))
     STATO.update(fase='Telegram: disegno le anteprime dei ricami', fatti=0, totale=len(da_fare))
     async def uno(x):
+        if x.pop('ridisegna', None):          # disegno perso: si rifà, ma misure, punti e firma restano
+            prima = x.get('ricamo')
+            try:
+                m = _MSG.get((x['chat'], x['msg']))
+                if m and m.document:
+                    raw = await _media(c, m, file=bytes)
+                    r = await _disegna(os.path.splitext(x['nome'])[1].lower(), raw) if raw else None
+                    if r:
+                        _salva_disegno(x, *r)
+            except Exception as e:
+                print('anteprima ricamo', x['nome'], e, flush=True)
+            if not x.get('ricamo'):
+                x['ricamo'] = prima
+            return
         x['ricamo'] = {}                      # provato (anche se non riesce: non si riprova a ogni lettura)
         try:
             m = _MSG.get((x['chat'], x['msg']))
@@ -809,7 +894,9 @@ async def _anteprime_ricamo(c):
 
 
 def pulisci_min():
-    usate = {os.path.basename(x['miniatura']) for x in _INDICE['file'].values() if x.get('miniatura')}
+    # anche il disegno dai punti: quando la copertina è la foto del lavoro, il disegno non è la «miniatura»
+    # (fino alla 1.0.30 si cancellava: ~50.000 disegni persi, vedi _ripara_disegni)
+    usate = {os.path.basename(x[k]) for x in _INDICE['file'].values() for k in ('miniatura', 'disegno') if x.get(k)}
     for n in os.listdir(DIR_MIN) if os.path.isdir(DIR_MIN) else []:
         if n not in usate:
             try:
@@ -858,9 +945,8 @@ def scansiona(dopo=None):
                 continue
             nome = getattr(ent, 'title', None) or str(gid)
             STATO['fase'] = f'Telegram: gruppo {n} di {len(scelti)} · {nome} · messaggi con file letti'
-            await _scansiona_chat(c, ent, nome)
-            _INDICE['aggiornato'] = time.time()
-            _salva_indice()
+            if await _scansiona_chat(c, ent, nome):
+                _salva_ogni_tanto()          # l'indice pesa ~200 MB: al massimo una volta al minuto (e alla fine)
         await _scarica_anteprime(c)
         await _anteprime_ricamo(c)
         await _guarda_dentro(c)
