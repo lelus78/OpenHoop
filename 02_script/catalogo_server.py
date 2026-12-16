@@ -4018,6 +4018,101 @@ def _tg_metti_lavoro():
                     pass
 
 
+# Elenco per la pagina «Dai gruppi Telegram»: filtri, ricerca e pagine qui, alla pagina solo quelli da mostrare
+# (prima ~100.000 file = 78 MB a ogni apertura). Rifatto solo quando cambia l'indice, la libreria o il confronto.
+_TGL = {"chiave": None, "voci": [], "gruppi": []}
+_TGL_LOCK = threading.Lock()
+TG_ALTRO = {"grafica", "laser", "3d"}
+_TG_PREF_FMT = [".pes", ".jef", ".dst", ".exp", ".vp3", ".hus", ".xxx", ".vip", ".sew", ".pec"]
+
+
+def _tg_pref(x):
+    e = "." + x["est"]
+    return (_TG_PREF_FMT.index(e) if e in _TG_PREF_FMT else 50, -x["data"])
+
+
+def tg_voci():
+    ch = (TG._INDICE.get("aggiornato"), TG.MODIFICHE[0], len(TG._INDICE["file"]), len(DATI), len(TOLTI), _TG_UG["versione"])
+    with _TGL_LOCK:
+        if _TGL["chiave"] == ch:
+            return _TGL["voci"]
+        tutti = TG.elenco(tg_norme_libreria(), tg_uguale)
+        # stesso disegno in più formati (PES + JEF + DST, o rimandato): una scheda sola, col formato preferito
+        fam = {}
+        for x in tutti:
+            fam.setdefault((x["chat"], os.path.splitext(x["nome"])[0].strip().lower()), []).append(x)
+        voci = []
+        for g in fam.values():
+            g.sort(key=_tg_pref)
+            x = g[0]
+            if len(g) > 1:
+                x["formati"] = [{"id": y["id"], "est": y["est"], "byte": y["byte"], "data": y["data"], "hai": y["hai"],
+                                 "in_libreria": bool(y.get("in_libreria"))} for y in g[1:]]
+                if not x["hai"] and any(y["hai"] == "si" or y.get("in_libreria") for y in g[1:]):
+                    x["hai"] = "si"                         # ce l'hai in un altro formato
+                if not x.get("miniatura"):
+                    x["miniatura"] = next((y["miniatura"] for y in g if y.get("miniatura")), None)
+            x["_cerca"] = (x["titolo"] + " " + x["nome"] + " " + (x.get("testo") or "")).lower()
+            x["_tipo"] = "altro" if x["tipo"] in TG_ALTRO else x["tipo"]
+            voci.append(x)
+        voci.sort(key=lambda x: -x["data"])
+        _TGL.update(chiave=ch, voci=voci, gruppi=sorted({x["gruppo"] for x in voci}, key=str.lower))
+        return voci
+
+
+def tg_lista(p):
+    voci = tg_voci()
+    q = [w for w in p.get("q", "").lower().split() if w]
+    tipo = p.get("tipo", "ricamo")
+    nuovi, foto = p.get("nuovi", "1") == "1", p.get("foto") == "1"
+    gruppo, tel = p.get("gruppo", ""), p.get("tel", "")
+    colmax = int(p.get("colmax") or 0)
+    da, n = max(0, int(p.get("da") or 0)), min(500, max(1, int(p.get("n") or 120)))
+
+    def misura_ok(x):
+        m = (x.get("ricamo") or {}).get("misure")
+        if not tel:
+            return True
+        if not m:
+            return False                                     # misura non nota: col filtro del telaio no
+        d = (None, None, m[0], m[1])
+        return entra(d) if tel == "x" else entra(d, int(tel[1:] or -1)) if tel.startswith("t") else not entra(d)
+
+    conta = {"ricamo": 0, "incerto": 0, "altro": 0}
+    nascosti, scelti = 0, []
+    for x in voci:
+        if nuovi and x["hai"] in ("si", "nome"):
+            nascosti += x["_tipo"] == tipo
+            continue
+        if foto and not x.get("miniatura"):
+            continue
+        if gruppo and x["gruppo"] != gruppo:
+            continue
+        if q and not all(w in x["_cerca"] for w in q):
+            continue
+        if colmax and not ((x.get("ricamo") or {}).get("colori") or 99) <= colmax:
+            continue
+        if not misura_ok(x):
+            continue
+        conta[x["_tipo"]] = conta.get(x["_tipo"], 0) + 1
+        if x["_tipo"] == tipo:
+            scelti.append(x)
+    o = p.get("ordina", "r")
+    area = lambda x: (lambda m: m[0] * m[1] if m else 1e12)((x.get("ricamo") or {}).get("misure"))
+    if o == "s":
+        scelti.sort(key=area)
+    elif o == "b":
+        scelti.sort(key=lambda x: -area(x) if area(x) < 1e12 else 0)
+    elif o == "p":
+        scelti.sort(key=lambda x: (x.get("ricamo") or {}).get("punti") or 1e12)
+    elif o == "a":
+        scelti.sort(key=lambda x: x["titolo"].lower())
+    pagina = [{k: v for k, v in x.items() if not k.startswith("_")} for x in scelti[da:da + n]]
+    nuovi_ric = sum(1 for x in voci if x["_tipo"] == "ricamo" and x["hai"] not in ("si", "nome"))
+    return {"file": pagina, "visti": len(scelti), "conta": conta, "nascosti": nascosti, "totale": len(voci),
+            "gruppi": _TGL["gruppi"], "nuovi_ricami": nuovi_ric, "aggiornato": TG._INDICE["aggiornato"], "metti": _TG_METTI}
+
+
 def tg_azione(azione, b):
     if TG is None or not TG.disponibile():
         raise ValueError(tr("Manca il modulo Telegram: aggiorna OpenHoop o reinstallalo"))
@@ -4453,7 +4548,7 @@ def agg_controlla(forza=False):
     if not forza:
         try:
             c = json.load(open(AGG_F, encoding="utf-8"))
-            if time.time() - c.get("controllato", 0) < 20 * 3600 and c.get("attuale") == AG.versione():
+            if time.time() - c.get("controllato", 0) < 5 * 3600 and c.get("attuale") == AG.versione():
                 AGG["info"] = c
                 return c
         except (OSError, ValueError):
@@ -5099,8 +5194,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/telegram/gruppi":
                 return self._send(200, {"gruppi": TG.gruppi(), "scelti": TG.impostazioni()["gruppi"]})
             if u.path == "/api/telegram/file":
-                return self._send(200, {"file": TG.elenco(tg_norme_libreria(), tg_uguale), "aggiornato": TG._INDICE["aggiornato"],
-                                        "metti": _TG_METTI})
+                return self._send(200, tg_lista(p))
             if u.path == "/api/telegram/grande":                    # foto del lavoro (anche le altre dell'album)
                 g = TG.foto_grande(p.get("id", ""), p.get("f", "0"), 520 if p.get("piccola") else 2600)
                 if not g:
@@ -5444,20 +5538,30 @@ if __name__ == "__main__":
         sys.exit(f"porta {PORTA} occupata: OpenHoop è già aperto?")
     url = f"http://127.0.0.1:{PORTA}/"
     threading.Thread(target=_sorveglia_emb, daemon=True).start()
-    if CFG.get("aggiornamenti", True) and not os.environ.get("OPENHOOP_NO_AGG"):
+    if not os.environ.get("OPENHOOP_NO_AGG"):
         def _agg_avvio():
+            # all'avvio e poi ogni 6 ore: OpenHoop resta aperto anche per giorni e la versione nuova va vista lo stesso
             time.sleep(20)                                  # dopo l'avvio, senza rallentarlo
-            try:
-                agg_controlla()
-            except Exception as e:
-                print("controllo aggiornamenti non riuscito:", e, flush=True)
+            while True:
+                if CFG.get("aggiornamenti", True):
+                    try:
+                        agg_controlla()
+                    except Exception as e:
+                        print("controllo aggiornamenti non riuscito:", e, flush=True)
+                time.sleep(6 * 3600)
         threading.Thread(target=_agg_avvio, daemon=True).start()
     print(f"OpenHoop: {url}  ({len(DATI)} disegni, CLIP {'sì' if EMB is not None else 'no'}"
           f"{', primo avvio' if PRIMO_AVVIO else ''})", flush=True)
     if not PRIMO_AVVIO:
         threading.Thread(target=carica_tolti, daemon=True).start()
         if TG is not None:
-            threading.Thread(target=TG.carica, daemon=True).start()     # file già trovati nei gruppi Telegram
+            def _tg_avvio():
+                TG.carica()                                 # file già trovati nei gruppi Telegram
+                try:
+                    tg_voci()                               # elenco pronto prima che la pagina lo chieda (~6 s)
+                except Exception as e:
+                    print("telegram: elenco non preparato", e, flush=True)
+            threading.Thread(target=_tg_avvio, daemon=True).start()
         imp_riprendi()                                     # importazione interrotta da un riavvio: riparte
     if clip_da_fare():                                      # ricerca per significato: si prepara da sola
         try:

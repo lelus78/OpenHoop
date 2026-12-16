@@ -1273,5 +1273,14 @@
  "iscritto": "joined",
  "Iscriviti": "Join",
  "Nessun canale pubblico con file da ricamo trovato.": "No public channel with embroidery files found.",
- "nome del canale non valido": "invalid channel name"
+ "nome del canale non valido": "invalid channel name",
+ "Scegli (per metterne in libreria tanti insieme)": "Select (to add many to the library at once)",
+ "Metti in libreria {} file: lo vedi in alto.": "Adding {} files to the library: progress is shown at the top.",
+ "Tutte le misure": "All sizes",
+ "Lo stesso disegno è stato mandato in più formati: scegli quale mettere in libreria": "The same design was shared in several formats: choose which one to add to the library",
+ "Solo i ricami che entrano nei tuoi telai (quelli di cui si conosce la misura)": "Only designs that fit your hoops (those whose size is known)",
+ "più recenti": "newest",
+ "Scegli tutti i mostrati": "Select all shown",
+ "Svuota la scelta": "Clear selection",
+ "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "To update, open OpenHoop on your computer and press “Update”."
 }

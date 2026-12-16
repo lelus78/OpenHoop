@@ -1273,5 +1273,14 @@
  "iscritto": "abonné",
  "Iscriviti": "S'abonner",
  "Nessun canale pubblico con file da ricamo trovato.": "Aucun canal public avec des fichiers de broderie trouvé.",
- "nome del canale non valido": "nom de canal non valide"
+ "nome del canale non valido": "nom de canal non valide",
+ "Scegli (per metterne in libreria tanti insieme)": "Sélectionner (pour en ajouter plusieurs à la bibliothèque d'un coup)",
+ "Metti in libreria {} file: lo vedi in alto.": "Ajout de {} fichiers à la bibliothèque : la progression s'affiche en haut.",
+ "Tutte le misure": "Toutes les tailles",
+ "Lo stesso disegno è stato mandato in più formati: scegli quale mettere in libreria": "Le même motif a été partagé en plusieurs formats : choisissez lequel ajouter à la bibliothèque",
+ "Solo i ricami che entrano nei tuoi telai (quelli di cui si conosce la misura)": "Seulement les motifs qui tiennent dans vos cercles (ceux dont la taille est connue)",
+ "più recenti": "plus récents",
+ "Scegli tutti i mostrati": "Sélectionner tout ce qui est affiché",
+ "Svuota la scelta": "Vider la sélection",
+ "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "Pour mettre à jour, ouvrez OpenHoop sur l'ordinateur et appuyez sur « Mettre à jour »."
 }

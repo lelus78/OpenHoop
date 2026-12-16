@@ -1273,5 +1273,14 @@
  "iscritto": "unido",
  "Iscriviti": "Unirse",
  "Nessun canale pubblico con file da ricamo trovato.": "No se encontró ningún canal público con archivos de bordado.",
- "nome del canale non valido": "nombre de canal no válido"
+ "nome del canale non valido": "nombre de canal no válido",
+ "Scegli (per metterne in libreria tanti insieme)": "Seleccionar (para añadir muchos a la biblioteca a la vez)",
+ "Metti in libreria {} file: lo vedi in alto.": "Añadiendo {} archivos a la biblioteca: el progreso aparece arriba.",
+ "Tutte le misure": "Todos los tamaños",
+ "Lo stesso disegno è stato mandato in più formati: scegli quale mettere in libreria": "El mismo diseño se compartió en varios formatos: elige cuál añadir a la biblioteca",
+ "Solo i ricami che entrano nei tuoi telai (quelli di cui si conosce la misura)": "Solo los diseños que caben en tus bastidores (los de tamaño conocido)",
+ "più recenti": "más recientes",
+ "Scegli tutti i mostrati": "Seleccionar todos los mostrados",
+ "Svuota la scelta": "Vaciar la selección",
+ "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "Para actualizar, abre OpenHoop en el ordenador y pulsa «Actualizar»."
 }

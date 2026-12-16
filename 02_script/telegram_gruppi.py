@@ -62,6 +62,7 @@ VICINI_SECONDI = 900  # ... mandata dalla stessa persona entro 15 minuti
 
 STATO = {'fase': '', 'fatti': 0, 'totale': 0, 'errore': '', 'attivo': False}
 SCARICO = {'nome': '', 'fatti': 0, 'totale': 0}   # «Metti in libreria»: il file che si sta scaricando
+MODIFICHE = [0]   # cresce a ogni salvataggio dell'indice: il server rifà l'elenco per la pagina solo se è cambiato
 
 
 def _registro():
@@ -830,6 +831,7 @@ def _su_fondo(im):
 
 
 def _salva_indice():
+    MODIFICHE[0] += 1
     _scrivi_json(F_INDICE, {'versione': VERSIONE_INDICE, 'file': _INDICE['file'], 'ultimo': _INDICE['ultimo'], 'aggiornato': _INDICE['aggiornato'],
                            'riprova': _INDICE.get('riprova', 0)})
 
