@@ -488,6 +488,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
 .tg-ok { margin-left: 4px; font-weight: 700; color: #2e6b4f; font-size: .85rem; }
 .tg-ok.no { color: #b3261e; font-weight: 600; }
 .card .tick.tg { left: auto; right: 7px; }
+.tg-simili { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-simili svg { width: 13px; height: 13px; vertical-align: -2px; }
 .card .tg-et.hai { background: #5b625e; color: #fff; }
 .card .tg-et.fatto { background: #2e6b4f; color: #fff; }
 .card .ph .tg-est { position: absolute; inset: 0; display: grid; place-items: center; font: 800 2rem var(--f-display); color: var(--line); text-transform: uppercase; }
@@ -1213,7 +1215,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
     <div id="tgPannello"></div>
     <div id="tgElenco" hidden>
       <div class="tg-barra">
-        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="tgQ" type="search" placeholder="Cerca nel nome e nella descrizione…" autocomplete="off"></label>
+        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="tgQ" type="search" placeholder="Cerca: volpe, unicorno, Natale… (anche per significato)" autocomplete="off"></label>
+        <button class="chip on tg-simili" id="tgSimili" hidden title="Togli e torna all'elenco"></button>
         <button class="chip on" data-tgtipo="ricamo">Ricami <span id="tgNRic"></span></button>
         <button class="chip" data-tgtipo="incerto" title="Archivi che non si riescono a guardare dentro senza scaricarli">Da capire <span id="tgNInc"></span></button>
         <button class="chip" data-tgtipo="altro" title="Grafica, laser, stampa 3D, schemi…">Altro <span id="tgNAlt"></span></button>
@@ -1464,6 +1467,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 2px
         <button class="btn ico" id="dRic" title="Già ricamato"><svg class="i"><use href="#i-checkc"/></svg></button>
         <span class="sep"></span>
         <button class="btn" id="dSim" title="Trova disegni simili"><svg class="i"><use href="#i-spark"/></svg>Simili</button>
+        <button class="btn" id="dSimTg" hidden title="Cerca nei tuoi gruppi Telegram i disegni che gli somigliano (altre versioni, varianti, lo stesso in altri formati)"><svg class="i"><use href="#i-tg"/></svg>Simili su Telegram</button>
         <button class="btn" id="dSerie" title="Tutti i disegni della stessa serie (stessa raccolta, stesso nome con numero diverso)"><svg class="i"><use href="#i-grid"/></svg><span>Cerca serie</span></button>
         <button class="btn solo-pc" id="dComp" title="Mettilo in una composizione con altri disegni e scritte"><svg class="i"><use href="#i-plus"/></svg><span>Componi</span></button>
         <button class="btn solo-pc" id="dPatch" title="Crea una patch (toppa) con bordo attorno a questo disegno"><svg class="i"><use href="#i-frame"/></svg><span>Patch</span></button>
@@ -2263,6 +2267,7 @@ function aggiornaDet() {
   $("dSel").querySelector("span").textContent = s ? "Selezionato" : "Seleziona";
   $("dPref").classList.toggle("on", cur.pref); $("dRic").classList.toggle("on", cur.ric);
   $("dSim").disabled = !cur.simili;
+  $("dSimTg").hidden = !cur.simili || !TG.info?.connesso || !TG.info?.gruppi?.length;
   $("dSchema").hidden = !cur.croce;                    // punto croce: schema da stampare per farlo a mano
   $("dSchema").href = "/api/schema.pdf?i=" + cur.i;
   posizHref();
@@ -2640,6 +2645,12 @@ $("dSel").onclick = () => { SEL.has(cur.i) ? SEL.delete(cur.i) : SEL.set(cur.i, 
 $("dPref").onclick = async () => { cur.pref = !cur.pref; await api("/api/segna", { i: cur.i, tipo: "pref", valore: cur.pref }); aggiornaDet(); toast(cur.pref ? "Aggiunto ai preferiti" : "Tolto dai preferiti"); $("nPref").textContent = (+$("nPref").textContent + (cur.pref ? 1 : -1)) || ""; };
 $("dRic").onclick = async () => { cur.ric = !cur.ric; await api("/api/segna", { i: cur.i, tipo: "ric", valore: cur.ric }); aggiornaDet(); };
 $("dSerie").onclick = () => { serie = String(cur.i); serieNome = cur.nome; simili = ""; $("q").value = ""; pag = 0; $("mDet").hidden = true; carica(); };
+$("dSimTg").onclick = () => {
+  $("mDet").hidden = true;
+  TG.simili = { id: "lib:" + cur.i, titolo: cur.nome, nuovi: TG.nuovi }; TG.q = ""; $("tgQ").value = "";
+  TG.nuovi = false; $("tgNuovi").classList.remove("on");    // qui interessano anche quelli che hai già (poi si rimette)
+  mostraTg(true); $("vTg").scrollTop = 0;
+};
 $("dSim").onclick = () => { serie = ""; simili = String(cur.i); $("q").value = ""; pag = 0; $("mDet").hidden = true; carica(); };
 $("dApri").onclick = () => api("/api/apri?i=" + cur.i);
 // elimina: il file va in <archivio>/_cestino (si può recuperare), i file nelle cartelle dei ricami non si toccano
@@ -3730,6 +3741,9 @@ function mostraTg(si) {
   if (si) { tgAggiorna(true); chiudiMenu(); }
 }
 $("bTg").onclick = () => mostraTg(true);
+// all'apertura: se Telegram è collegato la scheda dei disegni mostra «Simili su Telegram» (e il server prepara
+// in sottofondo la ricerca per significato)
+setTimeout(() => { if (!TG.info) api("/api/telegram").then(i => { if (!TG.info) TG.info = i; }).catch(() => { }); }, 4000);
 $("bMenuTg").onclick = () => $("side").classList.toggle("open");
 async function tgAggiorna(conFile) {
   try { TG.info = await api("/api/telegram"); } catch (e) { TG.info = { disponibile: false, errore: e.message }; }
@@ -3756,13 +3770,15 @@ function tgLavoro() {
   const l = TG.info?.lavoro || {}, metti = Object.values(TG.info?.metti || {});
   const inCorso = metti.filter(v => ["coda", "scarico", "importo"].includes(v.fase)).length;
   const cf = TG.info?.confronto || {};
-  const attivo = l.attivo || l.fase || inCorso || cf.attivo;
+  const sg = TG.info?.significato || {};
+  const attivo = l.attivo || l.fase || inCorso || cf.attivo || sg.attivo;
   $("tgLavoro").hidden = !attivo;
   if (attivo) {
-    const sc = TG.info?.scarico || {}, barra = l.fase ? l : inCorso ? sc : cf;   // la lettura dei gruppi ha la precedenza
+    const sc = TG.info?.scarico || {}, barra = l.fase ? l : inCorso ? sc : cf.attivo ? cf : sg;   // la lettura dei gruppi ha la precedenza
     const parti = [];
     if (l.fase) parti.push(l.fase.split(" · ").map(x => t(x)).join(" · "));   // il nome del gruppo resta com'è
     if (inCorso) parti.push(t("Metto in libreria: ne mancano {}").replace("{}", inCorso));
+    if (sg.attivo && sg.totale) parti.push(t("Preparo la ricerca per significato: {} di {}").replace("{}", (sg.fatti || 0).toLocaleString(LOC)).replace("{}", sg.totale.toLocaleString(LOC)));
     if (cf.attivo) parti.push(t("Guardo quali hai già in libreria: {} di {}").replace("{}", (cf.fatti || 0).toLocaleString(LOC)).replace("{}", (cf.totale || 0).toLocaleString(LOC)));
     $("tgLavoroTesto").textContent = parti.join(" · ");
     $("tgLavoroBar").hidden = !barra.totale;
@@ -3787,7 +3803,7 @@ function tgLavoro() {
 async function tgCarica(modo = "") {
   const da = modo === "piu" ? TG.n : 0, n = modo === "ricarica" ? Math.min(1000, Math.max(TG_PASSO, TG.n)) : TG_PASSO;
   const p = new URLSearchParams({ q: TG.q.trim(), tipo: TG.tipo, nuovi: TG.nuovi ? 1 : 0, foto: TG.foto ? 1 : 0, gruppo: TG.gruppo,
-    tel: TG.tel, colmax: TG.colmax, ordina: TG.ordina, da, n });
+    tel: TG.tel, colmax: TG.colmax, ordina: TG.ordina, simili: TG.simili?.id || "", da, n });
   const id = ++TG.req;
   let r;
   try { r = await api("/api/telegram/file?" + p); } catch (e) { toast(e.message); return; }
@@ -3803,7 +3819,11 @@ async function tgCarica(modo = "") {
   document.querySelectorAll("[data-tgtipo]").forEach(b => b.classList.toggle("on", b.dataset.tgtipo === TG.tipo));
   $("tgInfo").textContent = !r.totale ? t("Nessun disegno trovato finora nei gruppi scelti: premi «Cerca disegni nuovi».")
     : t("{} mostrati · {} file trovati in {} gruppi").replace("{}", r.visti.toLocaleString(LOC)).replace("{}", r.totale.toLocaleString(LOC)).replace("{}", (TG.info?.gruppi?.length || 0))
-      + (r.nascosti ? " · " + t("{} che hai già, nascosti").replace("{}", r.nascosti.toLocaleString(LOC)) : "");
+      + (r.nascosti ? " · " + t("{} che hai già, nascosti").replace("{}", r.nascosti.toLocaleString(LOC)) : "")
+      + (r.significato && TG.q.trim() ? " · " + t("anche per significato, dal più somigliante") : "");
+  if (TG.simili && !r.visti) $("tgInfo").textContent = t("Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.").replace("{}", (r.pronti || 0).toLocaleString(LOC));
+  $("tgSimili").hidden = !TG.simili;
+  if (TG.simili) $("tgSimili").innerHTML = `${esc(t("Simili a «{}»").replace("{}", TG.simili.titolo))} ${ico("x")}`;
   if (modo !== "piu") { TG.file = []; $("tgGriglia").innerHTML = ""; }
   const fr = document.createDocumentFragment();
   for (const x of r.file) fr.appendChild(tgCarta(x));
@@ -3853,7 +3873,12 @@ $("tgSelMetti").onclick = async () => {
   catch (e) { toast(e.message); }
 };
 $("tgAltri").onclick = () => tgCarica("piu");
-$("tgQ").oninput = () => { TG.q = $("tgQ").value; clearTimeout(TG.tq); TG.tq = setTimeout(tgFiltra, 250); };
+function tgTogliSimili() {
+  if (TG.simili?.nuovi != null) { TG.nuovi = TG.simili.nuovi; $("tgNuovi").classList.toggle("on", TG.nuovi); }
+  TG.simili = null;
+}
+$("tgSimili").onclick = () => { tgTogliSimili(); tgFiltra(); };
+$("tgQ").oninput = () => { TG.q = $("tgQ").value; if (TG.simili) tgTogliSimili(); clearTimeout(TG.tq); TG.tq = setTimeout(tgFiltra, 250); };
 document.querySelectorAll("[data-tgtipo]").forEach(b => b.onclick = () => { TG.tipo = b.dataset.tgtipo; tgFiltra(); });
 $("tgNuovi").onclick = () => { TG.nuovi = !TG.nuovi; $("tgNuovi").classList.toggle("on", TG.nuovi); tgFiltra(); };
 $("tgConFoto").onclick = () => { TG.foto = !TG.foto; $("tgConFoto").classList.toggle("on", TG.foto); tgFiltra(); };
@@ -3903,6 +3928,7 @@ function tgApriFile(x) {
   const lib = x.in_libreria, vedi = lib?.i ?? x.hai_i;
   $("tgfAzioni").innerHTML = `${x.link && !REMOTO ? `<button class="btn" id="tgfApri">${t("Apri in Telegram")}</button>` : ""}
     <span class="hint" id="tgfEsito" style="margin-right:auto">${inCorso ? t("Sto scaricando e mettendo in libreria…") : m?.fase === "errore" ? esc(t(m.errore)) : lib ? tgEsitoTesto(lib) : ""}</span>
+    ${x.miniatura ? `<button class="btn" id="tgfSimili" title="${esc(t("Mostra i disegni con la foto o il disegno più somigliante, in tutti i gruppi"))}">${t("Simili a questo")}</button>` : ""}
     ${vedi != null ? `<button class="btn" id="tgfVedi">${t("Apri in libreria")}</button>` : ""}
     ${x.formati?.length ? `<label class="sel" title="${esc(t("Lo stesso disegno è stato mandato in più formati: scegli quale mettere in libreria"))}"><select id="tgfFmt" data-no-tr>${[{ id: x.id, est: x.est, byte: x.byte, data: x.data, in_libreria: !!x.in_libreria }, ...x.formati].map(f => `<option value="${esc(f.id)}">${esc(f.est.toUpperCase())} · ${tgPeso(f.byte)} · ${tgGiorno(f.data)}${f.in_libreria ? " ✓" : ""}</option>`).join("")}</select></label>` : ""}
     <button class="btn pri" id="tgfMetti" ${inCorso ? "disabled" : ""}>${lib ? t("Rimetti in libreria") : t("Metti in libreria")}</button>`;
@@ -3916,6 +3942,11 @@ function tgApriFile(x) {
   if ($("tgfImg")) $("tgfVista").onclick = () => { FOTO_POP.elenco = imm.map(m2 => ({ u: m2.grande, tipo: "scheda", descrizione: m2.nome })); fotoMostra(k); };
   if ($("tgfApri")) $("tgfApri").onclick = () => api("/api/telegram/apri", { id: x.id }).catch(e => toast(e.message));
   if ($("tgfVedi")) $("tgfVedi").onclick = () => { chiudi("mTgFile"); dettaglio(vedi); };
+  if ($("tgfSimili")) $("tgfSimili").onclick = () => {
+    chiudi("mTgFile");
+    if (!(TG.info?.significato?.pronti)) toast(t("La ricerca per significato si sta ancora preparando: i risultati crescono man mano."));
+    TG.simili = { id: x.id, titolo: x.titolo }; TG.q = ""; $("tgQ").value = ""; tgFiltra(); $("vTg").scrollTop = 0;
+  };
   $("tgfMetti").onclick = async () => {
     $("tgfMetti").disabled = true;
     try { const r2 = await api("/api/telegram/metti", { id: $("tgfFmt")?.value || x.id }); TG.info.metti = r2.metti; $("tgfEsito").textContent = t("Sto scaricando e mettendo in libreria…"); tgAggiorna(false); }

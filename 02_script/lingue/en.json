@@ -1282,5 +1282,16 @@
  "più recenti": "newest",
  "Scegli tutti i mostrati": "Select all shown",
  "Svuota la scelta": "Clear selection",
- "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "To update, open OpenHoop on your computer and press “Update”."
+ "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "To update, open OpenHoop on your computer and press “Update”.",
+ "Cerca: volpe, unicorno, Natale… (anche per significato)": "Search: fox, unicorn, Christmas… (also by meaning)",
+ "Togli e torna all'elenco": "Remove and go back to the list",
+ "anche per significato, dal più somigliante": "also by meaning, most similar first",
+ "Simili a «{}»": "Similar to “{}”",
+ "Mostra i disegni con la foto o il disegno più somigliante, in tutti i gruppi": "Show the designs whose photo or drawing looks most alike, in all groups",
+ "Simili a questo": "Similar to this",
+ "La ricerca per significato si sta ancora preparando: i risultati crescono man mano.": "Search by meaning is still being prepared: results will grow as it goes.",
+ "Preparo la ricerca per significato: {} di {}": "Preparing search by meaning: {} of {}",
+ "Simili su Telegram": "Similar on Telegram",
+ "Cerca nei tuoi gruppi Telegram i disegni che gli somigliano (altre versioni, varianti, lo stesso in altri formati)": "Search your Telegram groups for designs that look like it (other versions, variants, the same in other formats)",
+ "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "No similar design among those already prepared for search by meaning ({} so far): try again later."
 }

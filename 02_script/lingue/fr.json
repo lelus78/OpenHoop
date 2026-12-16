@@ -1282,5 +1282,16 @@
  "più recenti": "plus récents",
  "Scegli tutti i mostrati": "Sélectionner tout ce qui est affiché",
  "Svuota la scelta": "Vider la sélection",
- "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "Pour mettre à jour, ouvrez OpenHoop sur l'ordinateur et appuyez sur « Mettre à jour »."
+ "Per aggiornare apri OpenHoop sul computer e premi «Aggiorna».": "Pour mettre à jour, ouvrez OpenHoop sur l'ordinateur et appuyez sur « Mettre à jour ».",
+ "Cerca: volpe, unicorno, Natale… (anche per significato)": "Rechercher : renard, licorne, Noël… (aussi par sens)",
+ "Togli e torna all'elenco": "Retirer et revenir à la liste",
+ "anche per significato, dal più somigliante": "aussi par sens, du plus ressemblant",
+ "Simili a «{}»": "Semblables à « {} »",
+ "Mostra i disegni con la foto o il disegno più somigliante, in tutti i gruppi": "Affiche les motifs dont la photo ou le dessin ressemble le plus, dans tous les groupes",
+ "Simili a questo": "Semblables à celui-ci",
+ "La ricerca per significato si sta ancora preparando: i risultati crescono man mano.": "La recherche par sens est encore en préparation : les résultats vont augmenter peu à peu.",
+ "Preparo la ricerca per significato: {} di {}": "Préparation de la recherche par sens : {} sur {}",
+ "Simili su Telegram": "Semblables sur Telegram",
+ "Cerca nei tuoi gruppi Telegram i disegni che gli somigliano (altre versioni, varianti, lo stesso in altri formati)": "Cherche dans vos groupes Telegram les motifs qui lui ressemblent (autres versions, variantes, le même dans d'autres formats)",
+ "Nessun disegno simile fra quelli già preparati per la ricerca per significato ({} finora): riprova più tardi.": "Aucun motif semblable parmi ceux déjà préparés pour la recherche par sens ({} pour l'instant) : réessayez plus tard."
 }

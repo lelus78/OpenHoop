@@ -4054,10 +4054,215 @@ def tg_voci():
                     x["miniatura"] = next((y["miniatura"] for y in g if y.get("miniatura")), None)
             x["_cerca"] = (x["titolo"] + " " + x["nome"] + " " + (x.get("testo") or "")).lower()
             x["_tipo"] = "altro" if x["tipo"] in TG_ALTRO else x["tipo"]
+            x["_min"] = _tg_min_di(x)
             voci.append(x)
         voci.sort(key=lambda x: -x["data"])
-        _TGL.update(chiave=ch, voci=voci, gruppi=sorted({x["gruppo"] for x in voci}, key=str.lower))
+        _TGL.update(chiave=ch, voci=voci, gruppi=sorted({x["gruppo"] for x in voci}, key=str.lower),
+                    nuovi_ric=sum(1 for x in voci if x["_tipo"] == "ricamo" and x["hai"] not in ("si", "nome")))
         return voci
+
+
+# Ricerca per significato anche fra i disegni di Telegram: impronta SigLIP (lo stesso modello della libreria) di ogni
+# miniatura, calcolata una volta in sottofondo e tenuta su disco (telegram/significato.npy + .json = nomi delle
+# miniature, nello stesso ordine; si aggiunge in coda). ~110 immagini/s sulla scheda video.
+_TGE = {"E": None, "nomi": [], "idx": {}, "attivo": False, "fatti": 0, "totale": 0, "provato": 0, "cpu": False, "chiede": 0}
+_TGE_LOCK = threading.Lock()
+
+
+def _tge_file():
+    return os.path.join(TG.DIR, "significato.npy"), os.path.join(TG.DIR, "significato.json")
+
+
+def _tge_carica():
+    fn, fj = _tge_file()
+    try:
+        E, nomi = np.load(fn), json.load(open(fj, encoding="utf-8"))
+        n = min(len(E), len(nomi))
+        E, nomi = E[:n], nomi[:n]
+    except (OSError, ValueError, EOFError):
+        E, nomi = None, []
+    _TGE.update(E=E, nomi=nomi, idx={k: i for i, k in enumerate(nomi)})
+
+
+def _tge_salva():
+    fn, fj = _tge_file()
+    try:
+        np.save(fn[:-4] + ".tmp.npy", _TGE["E"])
+        with open(fj + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(_TGE["nomi"], fh)
+        os.replace(fn[:-4] + ".tmp.npy", fn)                # prima le impronte: chi legge usa il più corto dei due
+        os.replace(fj + ".tmp", fj)
+    except OSError as e:
+        print("telegram: impronte non salvate", e, flush=True)
+
+
+def _tg_min_di(x):
+    m = x.get("miniatura") or x.get("disegno")
+    return os.path.basename(m) if m else None
+
+
+def _tge_lavoro():
+    try:
+        if _TGE["E"] is None and not _TGE["nomi"]:
+            _tge_carica()
+        quando = {}                                         # miniatura -> data del messaggio più recente
+        for x in list(TG._INDICE["file"].values()):
+            n = _tg_min_di(x)
+            if n and x.get("data", 0) > quando.get(n, -1):
+                quando[n] = x.get("data", 0)
+        # prima i più recenti: senza scheda video (~1 immagine/s) le novità sono subito cercabili, il resto cresce
+        da_fare = sorted((n for n in quando if n not in _TGE["idx"] and os.path.exists(TG.file_min(n))), key=lambda n: -quando[n])
+        if not da_fare:
+            return
+        _TGE.update(fatti=0, totale=len(da_fare))
+        import torch
+        from concurrent.futures import ThreadPoolExecutor
+        from PIL import Image
+        emb_testo("disegno")                                # carica il modello, se non c'è ancora
+        m, _p, dev = _txt_model
+        B = 64 if dev == "cuda" else 1                      # sul processore una per volta: la ricerca aspetta ~2 s, non ~8
+        _TGE["cpu"] = dev != "cuda"
+        if dev != "cuda":                                   # solo processore: piano, il PC resta usabile
+            torch.set_num_threads(max(1, (os.cpu_count() or 4) // 4))
+
+        def apri(n):                                        # come il processore SigLIP: 384×384 bilineare
+            try:
+                im = Image.open(TG.file_min(n))
+                im.draft("RGB", (384, 384))
+                return np.asarray(im.convert("RGB").resize((384, 384), Image.BILINEAR))
+            except Exception:
+                return None
+        nuovi_e, nuovi_n, salvato = [], [], time.time()
+        with ThreadPoolExecutor(6) as ex:
+            blocchi = [da_fare[i:i + B] for i in range(0, len(da_fare), B)]
+            dopo = [ex.submit(apri, n) for n in blocchi[0]]
+            for k, bl in enumerate(blocchi):
+                imm = [f.result() for f in dopo]
+                if k + 1 < len(blocchi):                    # il blocco dopo si prepara mentre lavora la scheda video
+                    dopo = [ex.submit(apri, n) for n in blocchi[k + 1]]
+                ok = [(n, a) for n, a in zip(bl, imm) if a is not None]
+                if ok:
+                    x = torch.from_numpy(np.stack([a for _n, a in ok])).to(dev).permute(0, 3, 1, 2)
+                    for _ in range(100):                    # una ricerca in arrivo passa davanti (max ~10 s)
+                        if not _TGE["chiede"]:
+                            break
+                        time.sleep(0.1)
+                    # scheda video: un blocco per volta col modello (~0,5 s). Processore: senza lucchetto, così la ricerca
+                    # (0,2 s) non aspetta i ~3 s di un'immagine; due calcoli insieme sullo stesso modello vanno bene
+                    import contextlib
+                    with _txt_lock if dev == "cuda" else contextlib.nullcontext():
+                        with torch.no_grad():
+                            o = m.get_image_features(pixel_values=x.to(m.dtype).div_(127.5).sub_(1))
+                    o = o if torch.is_tensor(o) else (o.pooler_output if getattr(o, "pooler_output", None) is not None else o[0])
+                    v = o.float().cpu().numpy()
+                    nuovi_e.append((v / np.linalg.norm(v, axis=1, keepdims=True)).astype(np.float16))
+                    nuovi_n += [n for n, _a in ok]
+                _TGE["fatti"] += len(bl)
+                if dev != "cuda":
+                    time.sleep(0.5)
+                if nuovi_n and (time.time() - salvato > 60 or k + 1 == len(blocchi)):
+                    with _TGE_LOCK:
+                        E = np.vstack(([_TGE["E"]] if _TGE["E"] is not None else []) + nuovi_e)
+                        nomi = _TGE["nomi"] + nuovi_n
+                        _TGE.update(E=E, nomi=nomi, idx={n: i for i, n in enumerate(nomi)})
+                    _tge_salva()
+                    nuovi_e, nuovi_n, salvato = [], [], time.time()
+    except Exception as e:
+        print("telegram: ricerca per significato non preparata", e, flush=True)
+    finally:
+        _TGE["attivo"] = False
+
+
+def tg_significato_avvia():
+    """Impronte delle miniature nuove, in sottofondo (controllo al massimo ogni 2 minuti)."""
+    if TG is None or _TGE["attivo"] or time.time() - _TGE["provato"] < 120 or not TG._INDICE["file"]:
+        return
+    _TGE.update(attivo=True, provato=time.time())
+    threading.Thread(target=_tge_lavoro, daemon=True).start()
+
+
+def _tg_punteggi(voci, v):
+    """Coseno di ogni voce con il vettore v (−1 se la sua miniatura non ha ancora l'impronta)."""
+    with _TGE_LOCK:
+        E, idx = _TGE["E"], _TGE["idx"]
+    if E is None or not len(E):
+        return None, None
+    ch = (id(voci), len(E))
+    if _TGL.get("eidx_k") != ch:
+        _TGL["eidx"] = np.array([idx.get(x["_min"], -1) if x["_min"] else -1 for x in voci])
+        _TGL["eidx_k"] = ch
+    ei = _TGL["eidx"]
+    s = None
+    if _txt_model is not None and _txt_model[2] == "cuda":    # sulla scheda video: ~10 ms invece di ~0,5 s
+        try:
+            import torch
+            if _TGE.get("gpu_n") != len(E):
+                _TGE["gpu"] = torch.from_numpy(np.ascontiguousarray(E)).to("cuda")
+                _TGE["gpu_n"] = len(E)
+            s = (_TGE["gpu"] @ torch.from_numpy(np.asarray(v, np.float16)).to("cuda")).float().cpu().numpy()
+        except Exception as e:
+            print("telegram: confronto sulla scheda video", e, flush=True)
+    if s is None:                                           # a pezzi: niente copia float32 intera (~700 MB)
+        s = np.concatenate([E[i:i + 20000].astype(np.float32) @ v for i in range(0, len(E), 20000)])
+    return np.where(ei >= 0, s[np.maximum(ei, 0)], -1.0), s
+
+
+# Ricerca nel nome in più lingue (i gruppi sono brasiliani, spagnoli, russi…): ogni parola della ricerca che è un
+# soggetto noto (lingue/soggetti.json: «volpe» = fox, raposa, zorro, renard) vale per tutte le sue traduzioni;
+# le parole corte solo intere («cat» non trova «catalogo»). In più la traduzione inglese di tutta la ricerca.
+_SOGG = {}
+
+
+def _tg_concetti(q):
+    if not _SOGG:
+        try:
+            gruppi = json.load(open(os.path.join(QUI, "lingue", "soggetti.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            gruppi = []
+        _SOGG["per"] = {t.lower(): g for g in gruppi for t in g}
+        _SOGG["frasi"] = sorted((t.lower() for g in gruppi for t in g if " " in t), key=len, reverse=True)
+
+    def rx(termini):
+        alt = "|".join(re.escape(t) + (r"(?:s|es)?(?![a-zà-ÿ])" if len(t) < 6 else "") for t in sorted(set(termini), key=len, reverse=True))
+        return re.compile(r"(?<![a-zà-ÿ])(?:" + alt + ")")
+    q = " " + " ".join(q.lower().split()) + " "
+    concetti = []
+    for fr in _SOGG["frasi"]:                               # prima le frasi: «babbo natale», «punto croce»
+        if f" {fr} " in q:
+            concetti.append(rx(_SOGG["per"][fr]))
+            q = q.replace(f" {fr} ", " ")
+    for w in q.split():
+        concetti.append(rx(_SOGG["per"][w]) if w in _SOGG["per"] else w)
+    return concetti
+
+
+def _tg_nome_ok(testo, concetti):
+    return all((c in testo) if isinstance(c, str) else c.search(testo) for c in concetti)
+
+
+def _tg_maschera_nome(voci, concetti):
+    """Quali voci hanno nel nome/descrizione tutti i concetti: una ricerca sola su un testo unico (tutte le voci
+    separate da a capo) invece di 88.000 confronti in Python. ~0,6 s -> ~0,05 s."""
+    if _TGL.get("testo_k") != id(voci):
+        parti = [x["_cerca"].replace("\n", " ") for x in voci]
+        _TGL["testo"] = "\n".join(parti)
+        _TGL["inizi"] = np.concatenate([[0], np.cumsum([len(p) + 1 for p in parti])[:-1]]).astype(np.int64)
+        _TGL["testo_k"] = id(voci)
+    T, inizi = _TGL["testo"], _TGL["inizi"]
+    m = np.ones(len(voci), bool)
+    for c in concetti:
+        if isinstance(c, str):
+            pos, i = [], T.find(c)
+            while i >= 0:
+                pos.append(i)
+                i = T.find(c, i + 1)
+        else:
+            pos = [x.start() for x in c.finditer(T)]
+        dentro = np.zeros(len(voci), bool)
+        if pos:
+            dentro[np.searchsorted(inizi, np.array(pos, np.int64), side="right") - 1] = True
+        m &= dentro
+    return m
 
 
 def tg_lista(p):
@@ -4067,7 +4272,76 @@ def tg_lista(p):
     nuovi, foto = p.get("nuovi", "1") == "1", p.get("foto") == "1"
     gruppo, tel = p.get("gruppo", ""), p.get("tel", "")
     colmax = int(p.get("colmax") or 0)
-    da, n = max(0, int(p.get("da") or 0)), min(500, max(1, int(p.get("n") or 120)))
+    da, n = max(0, int(p.get("da") or 0)), min(1000, max(1, int(p.get("n") or 120)))
+    # per significato (SigLIP): «volpe» trova le volpi anche se il file si chiama «raposa» o «Esp79844-3»;
+    # «Simili a questo»: i disegni con la miniatura più somigliante
+    sv, soglia, simili = None, None, p.get("simili", "")
+    if simili:
+        j = None
+        if simili.startswith("lib:"):                       # un disegno della libreria: le sue versioni su Telegram
+            i = int(simili[4:] or -1)
+            if EMB is not None and 0 <= i < _n_emb and float(np.abs(EMB[i]).sum()) > 0:
+                sv, _s = _tg_punteggi(voci, EMB[i].astype(np.float32))
+        else:
+            j = next((k for k, x in enumerate(voci) if x["id"] == simili), None)
+            e = _TGE["idx"].get(voci[j]["_min"]) if j is not None and voci[j]["_min"] else None
+            if e is not None:
+                sv, _s = _tg_punteggi(voci, _TGE["E"][e].astype(np.float32))
+            elif j is not None and voci[j]["_min"] and os.path.exists(TG.file_min(voci[j]["_min"])):
+                try:                                        # impronta non ancora pronta: solo la sua, adesso (1-3 s)
+                    from PIL import Image
+                    _TGE["chiede"] += 1
+                    try:
+                        sv, _s = _tg_punteggi(voci, emb_immagine(Image.open(TG.file_min(voci[j]["_min"]))))
+                    finally:
+                        _TGE["chiede"] -= 1
+                except Exception as ex:
+                    print("telegram: simili", ex, flush=True)
+        if sv is not None:
+            if j is not None:
+                sv[j] = -1.0                                # sé stesso no
+            soglia = max(0.5, float(np.sort(sv)[-min(len(sv), 600)]))   # i ~600 più somiglianti
+        q = []
+    nome_ok = None
+    if q and not simili:
+        cache = _TGL.setdefault("nomi_q", {})
+        if cache.get("_voci") != id(voci):
+            cache.clear()
+            cache["_voci"] = id(voci)
+        chiave = " ".join(q)
+        nome_ok = cache.get(chiave)
+        if nome_ok is None:
+            nome_ok = _tg_maschera_nome(voci, _tg_concetti(chiave))
+            try:                                            # la traduzione inglese di tutta la ricerca (modello locale)
+                import cerca_svg as CS
+                CS.imposta_cache(os.path.join(CAT, "traduzioni.json"))
+                en, come = CS.traduci(chiave)
+                if come != "nessuna" and en and en.lower() != chiave:
+                    nome_ok = nome_ok | _tg_maschera_nome(voci, _tg_concetti(en))
+            except Exception:
+                pass
+            if len(cache) > 30:
+                cache.clear()
+                cache["_voci"] = id(voci)
+            cache[chiave] = nome_ok
+    if q and not simili:
+        try:
+            eq = _TGL.setdefault("emb_q", {})                 # stessa ricerca, altra pagina o filtro: già pronta
+            if " ".join(q) not in eq:
+                if len(eq) > 50:
+                    eq.clear()
+                _TGE["chiede"] += 1
+                try:
+                    eq[" ".join(q)] = emb_testo(" ".join(q))
+                finally:
+                    _TGE["chiede"] -= 1
+            sv, s = _tg_punteggi(voci, eq[" ".join(q)])
+        except Exception as e:                              # senza modello resta la ricerca per nome
+            print("telegram: ricerca per significato", e, flush=True)
+            sv = None
+        if sv is not None:
+            top, med = float(s.max()), float(np.median(s))
+            soglia = max(med + 0.6 * (top - med), COS_MIN)  # come nella libreria
 
     def misura_ok(x):
         m = (x.get("ricamo") or {}).get("misure")
@@ -4080,7 +4354,9 @@ def tg_lista(p):
 
     conta = {"ricamo": 0, "incerto": 0, "altro": 0}
     nascosti, scelti = 0, []
-    for x in voci:
+    for k, x in enumerate(voci):
+        if simili and (sv is None or sv[k] < soglia):
+            continue
         if nuovi and x["hai"] in ("si", "nome"):
             nascosti += x["_tipo"] == tipo
             continue
@@ -4088,7 +4364,7 @@ def tg_lista(p):
             continue
         if gruppo and x["gruppo"] != gruppo:
             continue
-        if q and not all(w in x["_cerca"] for w in q):
+        if nome_ok is not None and not nome_ok[k] and not (sv is not None and sv[k] >= soglia):
             continue
         if colmax and not ((x.get("ricamo") or {}).get("colori") or 99) <= colmax:
             continue
@@ -4096,8 +4372,12 @@ def tg_lista(p):
             continue
         conta[x["_tipo"]] = conta.get(x["_tipo"], 0) + 1
         if x["_tipo"] == tipo:
-            scelti.append(x)
+            scelti.append((k, x))
     o = p.get("ordina", "r")
+    if sv is not None and o == "r":
+        # prima chi ha le parole nel nome (dal più recente), poi i più somiglianti
+        scelti.sort(key=lambda kx: (0, 0) if nome_ok is not None and nome_ok[kx[0]] else (1, -sv[kx[0]]))
+    scelti = [x for _k, x in scelti]
     area = lambda x: (lambda m: m[0] * m[1] if m else 1e12)((x.get("ricamo") or {}).get("misure"))
     if o == "s":
         scelti.sort(key=area)
@@ -4108,9 +4388,10 @@ def tg_lista(p):
     elif o == "a":
         scelti.sort(key=lambda x: x["titolo"].lower())
     pagina = [{k: v for k, v in x.items() if not k.startswith("_")} for x in scelti[da:da + n]]
-    nuovi_ric = sum(1 for x in voci if x["_tipo"] == "ricamo" and x["hai"] not in ("si", "nome"))
+    nuovi_ric = _TGL.get("nuovi_ric", 0)
     return {"file": pagina, "visti": len(scelti), "conta": conta, "nascosti": nascosti, "totale": len(voci),
-            "gruppi": _TGL["gruppi"], "nuovi_ricami": nuovi_ric, "aggiornato": TG._INDICE["aggiornato"], "metti": _TG_METTI}
+            "gruppi": _TGL["gruppi"], "nuovi_ricami": nuovi_ric, "aggiornato": TG._INDICE["aggiornato"], "metti": _TG_METTI,
+            "significato": sv is not None, "pronti": len(_TGE["nomi"])}
 
 
 def tg_azione(azione, b):
@@ -5187,7 +5468,9 @@ class H(BaseHTTPRequestHandler):
                 if TG is None:
                     return self._send(200, {"disponibile": False})
                 tg_confronta_avvia()
+                tg_significato_avvia()
                 return self._send(200, {**TG.stato(), "metti": _TG_METTI,
+                                        "significato": {k: _TGE[k] for k in ("attivo", "fatti", "totale", "cpu")} | {"pronti": len(_TGE["nomi"])},
                                         "confronto": {k: _TG_UG[k] for k in ("attivo", "fatti", "totale", "versione")}})
             if u.path == "/api/telegram/trova":
                 return self._send(200, TG.CERCA)
@@ -5559,6 +5842,12 @@ if __name__ == "__main__":
                 TG.carica()                                 # file già trovati nei gruppi Telegram
                 try:
                     tg_voci()                               # elenco pronto prima che la pagina lo chieda (~6 s)
+                    _tge_carica()
+                    if TG._INDICE["file"]:                  # modelli pronti prima della prima ricerca (~30 s a freddo)
+                        emb_testo("disegno")
+                        import cerca_svg as CS
+                        CS.imposta_cache(os.path.join(CAT, "traduzioni.json"))
+                        CS.precarica()
                 except Exception as e:
                     print("telegram: elenco non preparato", e, flush=True)
             threading.Thread(target=_tg_avvio, daemon=True).start()
