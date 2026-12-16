@@ -3748,6 +3748,12 @@ function tgLavoro() {
     $("tgLavoroBar").hidden = !barra.totale;
     $("tgLavoroBar").max = barra.totale || 1; $("tgLavoroBar").value = barra.fatti || 0;
   }
+  // finestra del file aperta: quando «Metti in libreria» finisce si vede subito (prima solo riaprendola)
+  const ap = TG.aperto, ma = ap && TG.info?.metti?.[ap.id];
+  if (ap && ma && ["fatto", "errore"].includes(ma.fase) && !$("mTgFile").hidden && TG.apertoFase !== ma.fase) {
+    if (ma.fase === "fatto") ap.in_libreria = { esito: ma.esito, messi: ma.messi, i: ma.i };
+    tgApriFile(ap);
+  }
   clearTimeout(TG.timer);
   if (attivo && !$("vTg").hidden) TG.timer = setTimeout(async () => {
     const prima = TG.info?.aggiornato, cfPrima = TG.info?.confronto?.versione;
@@ -3823,6 +3829,9 @@ $("tgCerca").onclick = async () => { try { await api("/api/telegram/scansiona", 
 $("tgImpost").onclick = () => tgApriAccesso();
 
 function tgApriFile(x) {
+  TG.aperto = x; TG.apertoFase = TG.info?.metti?.[x.id]?.fase;
+  const mf = TG.info?.metti?.[x.id];
+  if (mf?.fase === "fatto" && !x.in_libreria) x.in_libreria = { esito: mf.esito, messi: mf.messi, i: mf.i };
   const imm = [];
   if (x.anteprima_da === "foto" && x.miniatura) imm.push({ min: tgMin(x.miniatura), grande: "/api/telegram/grande?id=" + encodeURIComponent(x.id), nome: t("Foto dal gruppo") });
   for (const f of x.altre_foto || []) { const u = `/api/telegram/grande?id=${encodeURIComponent(x.id)}&f=${f}`; imm.push({ min: u + "&piccola=1", grande: u, nome: t("Foto dal gruppo") }); }

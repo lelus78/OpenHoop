@@ -112,7 +112,16 @@ def _scrivi_json(p, dati):
     tmp = p + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(dati, f, ensure_ascii=False)
-    os.replace(tmp, p)
+    # Windows: l'antivirus o l'indicizzazione tengono il file un attimo (WinError 32/5) e la lettura dei gruppi
+    # si fermava del tutto. Si riprova per qualche secondo.
+    for i in range(20):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.25 * (i + 1) if i < 8 else 2)
 
 
 def carica():
@@ -1058,7 +1067,10 @@ def _salva_ogni_tanto(subito=False):
     """L'indice è grande (decine di MB): riscriverlo ogni pochi file fermava i download. Al massimo ogni 60 s."""
     if subito or time.time() - _ULTIMO_SALVA[0] > 60:
         _INDICE['aggiornato'] = time.time()      # la pagina ricarica e mostra le anteprime man mano
-        _salva_indice()
+        try:
+            _salva_indice()
+        except OSError as e:                     # file occupato anche dopo i tentativi: si riprova al giro dopo
+            print('indice telegram non salvato', e, flush=True)
         _ULTIMO_SALVA[0] = time.time()
 
 
