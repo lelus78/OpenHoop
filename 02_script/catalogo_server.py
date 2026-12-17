@@ -3,16 +3,30 @@ selezione multipla, preferiti / già ricamati, simili, esportazione su cartella 
 
 Uso: python catalogo_server.py [cartella_Ricami_ordinati] [--no-browser]
 """
-import base64
-import ctypes
-import io
-import json
-import math
 import os
-import re
-import shutil
-import string
 import sys
+
+# Memoria (1.0.33): con l'allocatore di Python (pymalloc) la memoria dell'indice di Telegram (~800 MB), una volta
+# liberata, restava al processo (bastano pochi oggetti rimasti nelle stesse «arene»). Con quello di sistema torna a
+# Windows: dopo il rilascio 1,56 GB invece di 2,11, velocità uguale. Si sceglie prima che Python parta: il server si
+# rilancia subito, prima di caricare qualsiasi cosa (questo processo resta solo ad aspettare, ~10 MB).
+if __name__ == "__main__" and os.name == "nt" and not os.environ.get("PYTHONMALLOC"):
+    import subprocess
+    os.environ["PYTHONMALLOC"] = "malloc"
+    try:
+        sys.exit(subprocess.call([sys.executable] + sys.orig_argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(0)
+
+import array  # noqa: E402
+import base64  # noqa: E402
+import ctypes  # noqa: E402
+import io  # noqa: E402
+import json  # noqa: E402
+import math  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
+import string  # noqa: E402
 import threading
 import time
 import pes_brother  # noqa: F401,E402  -- PEC senza il n. 64 «Applique» (vedi pes_brother.py)
@@ -222,6 +236,9 @@ if not FIGLIO:
         pass
     LOW = [d[0].lower() for d in DATI]
     NOMI = [os.path.splitext(os.path.basename(d[0]))[0] for d in DATI]
+    # i temporanei della lettura restavano in memoria per sempre (testo di dati.js 45 MB, insiemi da 400.000 voci)
+    for _v in ("_t", "_rin", "_auto", "_gia", "_nuovi", "_extra", "_ord", "_per", "_nuovo", "_messi", "_vm", "_cv"):
+        globals().pop(_v, None)
 IDX = {d[0]: n for n, d in enumerate(DATI)}
 
 
@@ -286,89 +303,120 @@ def serie_di(i):
     return g if len(g) > 1 or not k[0] else RACC_ORIG.get(k[0], [i])
 
 # ---------------- SigLIP (facoltativo: se clip.npy non c'è funziona la ricerca per nome) ----------------
-EMB = None
-_n_emb = 0
+EMB = None              # impronte della libreria (16 bit, ~900 MB): in memoria SOLO quando servono, vedi emb()
+_n_emb = 0              # quante ce ne sono (si sa anche senza caricarle)
 _emb_firma = None
+_EMB_USATO = [0.0]
+_EMB_LOCK = threading.RLock()
 
 
-def carica_emb():
+def _righe_npy(f):
+    """Righe di un .npy leggendo solo l'intestazione (niente dati in memoria)."""
+    with open(f, "rb") as fh:
+        v = np.lib.format.read_magic(fh)
+        forma = (np.lib.format.read_array_header_1_0 if v == (1, 0) else np.lib.format.read_array_header_2_0)(fh)[0]
+    return forma[0]
+
+
+def carica_emb(solo_conta=False):
     """(Ri)legge clip.npy se è cambiato: mentre indicizza_clip.py lavora la ricerca per significato
-    funziona già sulla parte pronta e cresce da sola (controllo ogni 2 minuti)."""
+    funziona già sulla parte pronta e cresce da sola (controllo ogni 2 minuti).
+    solo_conta: aggiorna soltanto quante impronte ci sono, senza caricarle (OpenHoop fermo non tiene ~900 MB)."""
     global EMB, _n_emb, _emb_firma
     f_npy, f_n = os.path.join(CAT, "clip.npy"), os.path.join(CAT, "clip_n.txt")
-    try:
-        firma = (os.path.getmtime(f_npy), os.path.getmtime(f_n) if os.path.exists(f_n) else 0)
-        if firma == _emb_firma:
-            return
-        n = int(open(f_n).read()) if os.path.exists(f_n) else None
-        e = np.load(f_npy).astype(np.float32)
-    except (OSError, ValueError, EOFError):
-        return                                     # file in scrittura: riprovo al giro dopo
-    n = len(e) if n is None else min(n, len(e))
-    # impronte dei disegni importati dopo (clip_extra.npy + clip_extra.json = percorsi): in coda, alla loro posizione
-    try:
-        extra = np.load(os.path.join(CAT, "clip_extra.npy")).astype(np.float32)
-        percorsi = json.load(open(os.path.join(CAT, "clip_extra.json"), encoding="utf-8"))
-        pos = [(IDX.get(p), k) for k, p in enumerate(percorsi) if IDX.get(p) is not None and IDX.get(p) >= n]
-        if pos and n >= N_DATIJS:                           # solo a indicizzazione di dati.js finita
-            e = np.vstack([e[:n], np.zeros((len(DATI) - n, e.shape[1]), np.float32)])
-            for i, k in pos:
-                e[i] = extra[k]
-            n = len(DATI)
-    except (OSError, ValueError):
-        pass
-    EMB, _n_emb, _emb_firma = e, n, firma
+    with _EMB_LOCK:
+        try:
+            firma = (os.path.getmtime(f_npy), os.path.getmtime(f_n) if os.path.exists(f_n) else 0)
+            if firma == _emb_firma and (solo_conta or EMB is not None):
+                return
+            n = int(open(f_n).read()) if os.path.exists(f_n) else None
+            e = None if solo_conta else np.load(f_npy).astype(np.float16, copy=False)   # 16 bit come sul disco
+            righe = _righe_npy(f_npy) if solo_conta else len(e)
+        except (OSError, ValueError, EOFError):
+            return                                     # file in scrittura: riprovo al giro dopo
+        n = righe if n is None else min(n, righe)
+        # impronte dei disegni importati dopo (clip_extra.npy + clip_extra.json = percorsi): in coda, alla loro posizione
+        try:
+            percorsi = json.load(open(os.path.join(CAT, "clip_extra.json"), encoding="utf-8"))
+            pos = [(IDX.get(p), k) for k, p in enumerate(percorsi) if IDX.get(p) is not None and IDX.get(p) >= n]
+            if pos and n >= N_DATIJS:                           # solo a indicizzazione di dati.js finita
+                if not solo_conta:
+                    extra = np.load(os.path.join(CAT, "clip_extra.npy")).astype(np.float16, copy=False)
+                    e = np.vstack([e[:n], np.zeros((len(DATI) - n, e.shape[1]), e.dtype)])
+                    for i, k in pos:
+                        e[i] = extra[k]
+                    del extra
+                n = len(DATI)
+        except (OSError, ValueError):
+            pass
+        if solo_conta:
+            _n_emb, _emb_firma = n, firma
+        else:
+            EMB, _n_emb, _emb_firma = e, n, firma
+
+
+def emb():
+    """Le impronte della libreria, lette dal disco al primo uso; il custode le libera dopo 10 minuti senza uso."""
+    _EMB_USATO[0] = time.time()
+    if EMB is None and _n_emb:
+        with _EMB_LOCK:
+            if EMB is None:
+                t = time.time()
+                carica_emb()
+                print(f"memoria: impronte della libreria caricate ({time.time() - t:.1f} s)", flush=True)
+    return EMB
+
+
+def emb_riga(i):
+    """Impronta del disegno i (float32) o None se non c'è."""
+    E = emb() if 0 <= i < _n_emb else None
+    if E is None or i >= len(E) or not float(np.abs(E[i]).sum()):
+        return None
+    return E[i].astype(np.float32)
+
+
+def emb_rilascia():
+    global EMB, _emb_firma
+    with _EMB_LOCK:
+        if EMB is not None:
+            EMB, _emb_firma = None, None
+            return True
+    return False
+
+
+def emb_dot(v):
+    """Coseni di tutte le impronte della libreria con v. EMB è a 16 bit: si converte a pezzi (mai la copia intera)."""
+    v = np.asarray(v, np.float32)
+    E = emb()
+    if E is None:
+        return np.zeros(0, np.float32)
+    E = E[:_n_emb]
+    return np.concatenate([E[i:i + 32768].astype(np.float32) @ v for i in range(0, len(E), 32768)]) if len(E) else np.zeros(0, np.float32)
 
 
 def _sorveglia_emb():
     while True:
         time.sleep(120)
-        carica_emb()
+        carica_emb(solo_conta=EMB is None)
 
 
 if not FIGLIO:
-    carica_emb()
-_txt_model = None
-_txt_lock = threading.Lock()
-
-
+    carica_emb(solo_conta=True)
 MODELLO = "google/siglip2-so400m-patch16-384"
 
 
+# I modelli (SigLIP) girano in un processo a parte che si chiude da solo dopo 5 minuti senza richieste (modelli.py):
+# prima restavano caricati finché OpenHoop era aperto (~3 GB di RAM e ~2,3 GB di scheda video).
 def emb_testo(q):
     """Impronta della domanda con lo stesso modello usato per le immagini (SigLIP 2, multilingue)."""
-    global _txt_model
-    import torch
-    with _txt_lock:
-        if _txt_model is None:
-            from transformers import AutoModel, AutoProcessor
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
-            m = AutoModel.from_pretrained(MODELLO, torch_dtype=torch.float16 if dev == "cuda" else torch.float32)
-            # tutto il modello nello stesso formato: se un altro modello (traduzione) si carica nello stesso momento,
-            # transformers può lasciarne una parte in float32 («mat1 and mat2 must have the same dtype»)
-            m = m.to(dev, dtype=torch.float16 if dev == "cuda" else torch.float32)
-            _txt_model = (m.eval(), AutoProcessor.from_pretrained(MODELLO), dev)
-        m, p, dev = _txt_model
-        x = p(text=[q.lower()], padding="max_length", max_length=64, return_tensors="pt").to(dev)
-        with torch.no_grad():
-            o = m.get_text_features(**x)
-        o = o if torch.is_tensor(o) else (o.pooler_output if getattr(o, "pooler_output", None) is not None else o[0])
-        v = o.float().cpu().numpy()[0]
-    return (v / np.linalg.norm(v)).astype(np.float32)
+    import modelli
+    return modelli.testo(q)
 
 
 def emb_immagine(img):
     """Impronta SigLIP di un'immagine PIL (per i disegni importati: tema proposto e ricerca per significato)."""
-    import torch
-    emb_testo("disegno")                                    # carica il modello, se non c'è ancora
-    with _txt_lock:
-        m, p, dev = _txt_model
-        x = p(images=[img.convert("RGB")], return_tensors="pt")
-        with torch.no_grad():
-            o = m.get_image_features(pixel_values=x["pixel_values"].to(dev, m.dtype))
-        o = o if torch.is_tensor(o) else (o.pooler_output if getattr(o, "pooler_output", None) is not None else o[0])
-        v = o.float().cpu().numpy()[0]
-    return (v / np.linalg.norm(v)).astype(np.float32)
+    import modelli
+    return modelli.immagine(img)
 
 
 # ---------------- stato persistente: preferiti / già ricamati (per percorso, sopravvive a un nuovo riordino) ----------------
@@ -674,8 +722,8 @@ def cerca(p):
     if serie.isdigit() and int(serie) < len(DATI):
         # tutta la serie (anche fuori dal tema/autore scelto), ma rispettando telaio, misura e colori
         risultati = [(i, None) for i in sorted(serie_di(int(serie)), key=lambda i: LOW[i]) if ok(i, False)]
-    elif simili.isdigit() and EMB is not None and int(simili) < _n_emb:
-        s = EMB[:_n_emb] @ EMB[int(simili)]
+    elif simili.isdigit() and int(simili) < _n_emb and emb_riga(int(simili)) is not None:
+        s = emb_dot(emb_riga(int(simili)))
         ordine = np.argsort(-s)[:3000]
         risultati = [(int(i), float(s[i])) for i in ordine if ok(int(i))]
     elif q:
@@ -683,8 +731,8 @@ def cerca(p):
         rx = [re.compile(r"(?<![a-zà-ü0-9])" + re.escape(w)) for w in q.lower().split()]
         per_nome = [i for i in range(len(DATI)) if all(r.search(LOW[i]) for r in rx) and ok(i)]
         risultati = [(i, None) for i in per_nome]
-        if EMB is not None and _n_emb:
-            s = EMB[:_n_emb] @ emb_testo(q)
+        if _n_emb:
+            s = emb_dot(emb_testo(q))
             ordine = np.argsort(-s)[:3000]
             gia = set(per_nome)
             # soglia adattiva: tieni chi è nettamente sopra la media (SigLIP ha punteggi bassi e ravvicinati)
@@ -720,7 +768,7 @@ def cerca(p):
         risultati = raggruppa(risultati)
     pag, per = int(p.get("pagina", "0")), int(p.get("per", "120"))
     return {"tot": len(risultati), "n_file": n_file, "items": [voce(i, sc) for i, sc in risultati[pag * per:(pag + 1) * per]],
-            "clip": EMB is not None, "clip_n": _n_emb, "vaghi": vaghi, "conteggi": conteggi(tel, tema),
+            "clip": bool(_n_emb), "clip_n": _n_emb, "vaghi": vaghi, "conteggi": conteggi(tel, tema),
             "n_pref": sum(1 for x in SET["pref"] if vivo(x)), "n_ric": sum(1 for x in SET["ric"] if vivo(x)),
             "misura": mis, "tol": round(tol * 100), "fuori_tel": max(0, fuori_tel)}
 
@@ -948,6 +996,7 @@ sys.path.insert(0, QUI)
 from rigenera_miniature import lavora  # noqa: E402  (render 'fancy' delle miniature, in processi separati)
 POOL = None                             # ProcessPoolExecutor creato in __main__ (Windows: spawn)
 _IN_CORSO = {}                          # n -> future: una miniatura si disegna una volta sola
+_POOL_USATO = [0.0]                     # ultima miniatura chiesta: dopo 5 minuti fermi i processi si chiudono
 _ic_lock = threading.Lock()
 
 
@@ -988,6 +1037,7 @@ def miniatura_hd(i):
         else:
             return None
         _IN_CORSO[i] = f
+        _POOL_USATO[0] = time.time()
         f.add_done_callback(lambda _f, i=i: _IN_CORSO.pop(i, None))
     return f
 
@@ -2455,39 +2505,80 @@ _PER_MISURA = {}                                            # (larg, alt arroton
 _FIRME = {}
 # firme dei disegni della libreria (8×8 punti) salvate su disco: prima si ricalcolavano a ogni avvio rileggendo
 # i PES dal disco (il 70% del tempo durante la lettura di Telegram). Una riga per disegno, solo aggiunte.
-F_FIRME = os.path.join(CONFIG.CARTELLA, "firme_libreria.txt")
+# 1.0.33: «firme_libreria.txt» (1.0.26-1.0.32) aveva solo firme vuote (mancava l'import di importa/pyembroidery qui
+# sotto: errore nascosto dall'except) e i doppioni con la firma non si trovavano mai: file nuovo, il vecchio si toglie
+F_FIRME = os.path.join(CONFIG.CARTELLA, "firme_libreria2.txt")
+try:
+    os.remove(os.path.join(CONFIG.CARTELLA, "firme_libreria.txt"))
+except OSError:
+    pass
 _FIRME_DISCO = {}
 _FIRME_LOCK = threading.Lock()
+
+
+def _firma_chiave(j):
+    return f"{DATI[j][0]}|{DATI[j][5]}"                     # percorso + punti: se il file cambia, la firma si rifà
+
+
+def _firme_disco_carica():
+    """Le firme già calcolate (una volta, poi restano in memoria finché il custode non le libera). Col lucchetto."""
+    if not _FIRME_DISCO and os.path.exists(F_FIRME):
+        try:
+            with open(F_FIRME, encoding="utf-8") as fh:
+                for riga in fh:
+                    k, _, v = riga.rstrip("\n").rpartition("\t")
+                    if k:
+                        _FIRME_DISCO[k] = array.array("f", map(float, v.split(","))) if v else None  # compatte
+        except (OSError, ValueError) as e:
+            print("firme della libreria non lette", e)
+    _FIRME_DISCO.setdefault("", None)                      # letto (anche se vuoto): non si rilegge
+
+
+def _firme_prepara(js, ex):
+    """Firme mancanti dei disegni js calcolate in parallelo con l'esecutore ex (pyembroidery è Python puro: ~15
+    file al secondo su un processo solo, il confronto di 150.000 disegni di Telegram durava ore)."""
+    with _FIRME_LOCK:
+        _firme_disco_carica()
+        manca = sorted({j for j in js if j not in _FIRME and _firma_chiave(j) not in _FIRME_DISCO})
+    if not manca:
+        return
+    import importa as IM
+    ris = ex.map(IM.firma_file, [os.path.join(OUT, DATI[j][0]) for j in manca], chunksize=16)
+    righe = []
+    for j, f in zip(manca, ris):
+        f = array.array("f", f) if f else None
+        righe.append(f"{_firma_chiave(j)}\t{','.join(f'{x:.4g}' for x in f) if f else ''}\n")
+        with _FIRME_LOCK:
+            _FIRME_DISCO[_firma_chiave(j)] = _FIRME[j] = f
+    with _FIRME_LOCK:
+        try:
+            with open(F_FIRME, "a", encoding="utf-8") as fh:
+                fh.write("".join(righe))
+        except OSError:
+            pass
 
 
 def _firma_libreria(j):
     """Firma del disegno j della libreria (None se il file non si legge): memoria, poi disco, poi il file PES."""
     if j in _FIRME:
         return _FIRME[j]
-    chiave = f"{DATI[j][0]}|{DATI[j][5]}"            # percorso + punti: se il file cambia, la firma si rifà
+    chiave = _firma_chiave(j)
     with _FIRME_LOCK:
-        if not _FIRME_DISCO and os.path.exists(F_FIRME):
-            try:
-                with open(F_FIRME, encoding="utf-8") as fh:
-                    for riga in fh:
-                        k, _, v = riga.rstrip("\n").rpartition("\t")
-                        if k:
-                            _FIRME_DISCO[k] = [float(x) for x in v.split(",")] if v else None
-            except (OSError, ValueError) as e:
-                print("firme della libreria non lette", e)
-            _FIRME_DISCO.setdefault("", None)          # letto (anche se vuoto): non si rilegge
+        _firme_disco_carica()
         if chiave in _FIRME_DISCO:
             _FIRME[j] = _FIRME_DISCO[chiave]
             return _FIRME[j]
+    import importa as IM
+    import pyembroidery
     try:
-        f = IM.firma(pyembroidery.read(os.path.join(OUT, DATI[j][0])))
+        f = array.array("f", IM.firma(pyembroidery.read(os.path.join(OUT, DATI[j][0]))))
     except Exception:
         f = None
     with _FIRME_LOCK:
         _FIRME_DISCO[chiave] = _FIRME[j] = f
         try:
             with open(F_FIRME, "a", encoding="utf-8") as fh:
-                fh.write(f"{chiave}\t{','.join(str(x) for x in f) if f else ''}\n")
+                fh.write(f"{chiave}\t{','.join(f'{x:.4g}' for x in f) if f else ''}\n")
         except OSError:
             pass
     return f
@@ -2534,11 +2625,8 @@ def _INDICE_PER_PERCORSO():
 _PER_PERCORSO = {}
 
 
-def _doppione(info, da=0):
-    """Lo stesso disegno è già nel catalogo? Stessa regola del riordino: misure ±1 mm, punti ±3%, firma 8×8
-    quasi uguale (le firme del catalogo si calcolano solo per i pochi candidati). -> indice o None."""
-    import importa as IM
-    import pyembroidery
+def _candidati(info, da=0):
+    """Disegni della libreria con misure ±1 mm e punti ±3% (quelli di cui confrontare la firma)."""
     if _PER_MISURA.get("_n") != len(DATI):                  # rifatto se il catalogo è cresciuto
         _PER_MISURA.clear()
         for j, d in enumerate(DATI):
@@ -2551,11 +2639,17 @@ def _doppione(info, da=0):
                 if j < da or j in TOLTI:                    # da: solo i disegni aggiunti dopo; TOLTI: eliminati
                     continue
                 p2 = DATI[j][5]
-                if abs(p2 - info["punti"]) > 0.03 * max(p2, info["punti"]):
-                    continue
-                f = _firma_libreria(j)
-                if f and sum(abs(a - b) for a, b in zip(f, info["firma"])) < 0.08:
-                    return j
+                if abs(p2 - info["punti"]) <= 0.03 * max(p2, info["punti"]):
+                    yield j
+
+
+def _doppione(info, da=0):
+    """Lo stesso disegno è già nel catalogo? Stessa regola del riordino: misure ±1 mm, punti ±3%, firma 8×8
+    quasi uguale (le firme del catalogo si calcolano solo per i pochi candidati). -> indice o None."""
+    for j in _candidati(info, da):
+        f = _firma_libreria(j)
+        if f and sum(abs(a - b) for a, b in zip(f, info["firma"])) < 0.08:
+            return j
     return None
 
 
@@ -2563,9 +2657,9 @@ def _tema_proposto(info, v):
     """Dalle parole (nome + raccolta, come il riordino); se non bastano, dai 30 disegni più simili del catalogo."""
     import riordina as RI
     t = RI.tema_di(f"{info['raccolta']} {info['nome']}")
-    if t == TEMA_VARIE and v is not None and EMB is not None and _n_emb:
+    if t == TEMA_VARIE and v is not None and _n_emb:
         from collections import Counter
-        s = EMB[:_n_emb] @ v
+        s = emb_dot(v)
         top = np.argpartition(-s, 30)[:30]
         conta = Counter(DATI[i][1] for i in top if DATI[i][1] not in TEMI_NO_PROPOSTA)
         if conta:
@@ -2985,7 +3079,7 @@ def _varianti_aggiorna():
     except OSError:
         pass
     time.sleep(90)                                  # l'avvio prima di tutto
-    if PRIMO_AVVIO or not CFG.get("pronto") or EMB is None or not DATI:
+    if PRIMO_AVVIO or not CFG.get("pronto") or not _n_emb or not DATI:
         return
     try:
         r = subprocess.run([sys.executable, os.path.join(QUI, "varianti.py"), OUT, "--json"], cwd=QUI, timeout=7200,
@@ -3083,12 +3177,14 @@ def imp_conferma(body):
                 np.save(fx, np.vstack([ex] + [x[3][None].astype(np.float16) for x in con]))
                 with open(fj, "w", encoding="utf-8") as fh:
                     json.dump(px + [x[1] for x in con], fh, ensure_ascii=False)
-                if EMB is not None and _n_emb >= N_DATIJS:
-                    if len(EMB) < len(DATI):
-                        EMB = np.vstack([EMB[:_n_emb], np.zeros((len(DATI) - _n_emb, EMB.shape[1]), np.float32)])
-                    for x in con:
-                        EMB[x[0]] = x[3]
-                    _n_emb = len(DATI)
+                with _EMB_LOCK:
+                    if _n_emb >= N_DATIJS:
+                        if EMB is not None:             # già in memoria: subito anche lì (se no le legge al prossimo uso)
+                            if len(EMB) < len(DATI):
+                                EMB = np.vstack([EMB[:_n_emb], np.zeros((len(DATI) - _n_emb, EMB.shape[1]), EMB.dtype)])
+                            for x in con:
+                                EMB[x[0]] = x[3]
+                        _n_emb = len(DATI)
             s = _imp_sorgenti()
             s.update({x[4]: x[1] for x in blocco})
             with open(F_IMP_SORG + ".tmp", "w", encoding="utf-8") as fh:
@@ -3535,8 +3631,9 @@ def rinomina(body):
 
 def _emb_di(i):
     """Impronta SigLIP del disegno: quella già calcolata per la ricerca, se no dalla miniatura."""
-    if EMB is not None and i < _n_emb and float(np.abs(EMB[i]).sum()) > 0:
-        return EMB[i]
+    r = emb_riga(i)
+    if r is not None:
+        return r
     from PIL import Image
     for sub in ("img_hd", "img"):
         f = os.path.join(CAT, sub, f"{i}.webp")
@@ -3892,7 +3989,8 @@ _TG_SORG = {"t": None, "d": {}}
 
 
 def _tg_ug_file():
-    return os.path.join(TG.DIR, "in_libreria.json")
+    # «2» dalla 1.0.33: il confronto di prima non trovava i doppioni per firma (firme della libreria tutte vuote)
+    return os.path.join(TG.DIR, "in_libreria2.json")
 
 
 def _tg_ug_dati():
@@ -3901,6 +3999,10 @@ def _tg_ug_dati():
             _TG_UG["d"] = json.load(open(_tg_ug_file(), encoding="utf-8"))
         except (OSError, ValueError):
             _TG_UG["d"] = {}
+            try:
+                os.remove(os.path.join(TG.DIR, "in_libreria.json"))   # quello delle versioni prima della 1.0.33
+            except OSError:
+                pass
     return _TG_UG["d"]
 
 
@@ -3938,6 +4040,7 @@ def _tg_ug_salva():
 def _tg_confronta():
     """Stesso file d'origine già importato (sha1 in importati_sorgenti.json) oppure stesso disegno con la regola dei
     doppioni dell'importazione (misure ±1 mm, punti ±3%, firma 8×8)."""
+    ex = None
     try:
         while True:
             da_fare = _tg_ug_da_fare()
@@ -3951,7 +4054,29 @@ def _tg_confronta():
             if _TG_SORG["t"] != t:
                 _TG_SORG.update(t=t, d=_imp_sorgenti())
             d = _tg_ug_dati()
-            for x in da_fare:
+            if ex is None and len(da_fare) > 200:
+                from concurrent.futures import ProcessPoolExecutor
+                import importa as IM
+                ex = ProcessPoolExecutor(max_workers=max(1, min(8, (os.cpu_count() or 4) // 2)), initializer=IM.priorita_bassa)
+            for q, x in enumerate(da_fare):
+                if ex is not None and q % 500 == 0:          # firme dei candidati dei prossimi 500, in parallelo
+                    js = set()
+                    for y in da_fare[q:q + 500]:
+                        ry, py = y["ricamo"], d.get(f'{y["chat"]}_{y["msg"]}')
+                        v = _TG_SORG["d"].get(ry.get("sha1"))
+                        if v and v != "scartato" and _INDICE_PER_PERCORSO().get(v) is not None:
+                            continue
+                        try:
+                            js.update(_candidati({"larg": ry["misure"][0], "alt": ry["misure"][1], "punti": ry["punti"]},
+                                                 da=py[1] if py and py[0] == ry.get("sha1") and py[2] is None else 0))
+                        except (KeyError, IndexError, TypeError):
+                            pass
+                    try:
+                        _firme_prepara(js, ex)
+                    except Exception as e:                  # un file che fa morire i processi: si va avanti uno a uno
+                        print("telegram: firme in parallelo non riuscite", e, flush=True)
+                        ex.shutdown(wait=False, cancel_futures=True)
+                        ex = None
                 r, k, n = x["ricamo"], f'{x["chat"]}_{x["msg"]}', len(DATI)
                 prima = d.get(k)
                 da = prima[1] if prima and prima[0] == r.get("sha1") and prima[2] is None else 0
@@ -3971,13 +4096,15 @@ def _tg_confronta():
                     _tg_ug_salva()
             _tg_ug_salva()
     finally:
+        if ex is not None:
+            ex.shutdown(wait=False, cancel_futures=True)
         with _TG_UG_LOCK:
             _TG_UG["attivo"] = False
 
 
 def tg_confronta_avvia():
     """Fa partire il confronto se c'è qualcosa da controllare (chiamata a ogni stato chiesto dalla pagina)."""
-    if TG is None or not DATI:
+    if TG is None or not DATI or not TG.caricato():         # solo se l'indice è già in memoria (pagina aperta)
         return
     with _TG_UG_LOCK:
         if _TG_UG["attivo"] or not _tg_ug_da_fare():
@@ -4032,6 +4159,7 @@ def _tg_pref(x):
 
 
 def tg_voci():
+    TG.assicura()
     ch = (TG._INDICE.get("aggiornato"), TG.MODIFICHE[0], len(TG._INDICE["file"]), len(DATI), len(TOLTI), _TG_UG["versione"])
     with _TGL_LOCK:
         if _TGL["chiave"] == ch:
@@ -4078,7 +4206,7 @@ def tg_voci():
 # Ricerca per significato anche fra i disegni di Telegram: impronta SigLIP (lo stesso modello della libreria) di ogni
 # miniatura, calcolata una volta in sottofondo e tenuta su disco (telegram/significato.npy + .json = nomi delle
 # miniature, nello stesso ordine; si aggiunge in coda). ~110 immagini/s sulla scheda video.
-_TGE = {"E": None, "nomi": [], "idx": {}, "attivo": False, "fatti": 0, "totale": 0, "provato": 0, "cpu": False, "chiede": 0}
+_TGE = {"nomi": [], "idx": {}, "righe": 0, "attivo": False, "fatti": 0, "totale": 0, "provato": 0, "cpu": False}
 _TGE_LOCK = threading.Lock()
 
 
@@ -4087,26 +4215,44 @@ def _tge_file():
 
 
 def _tge_carica():
+    """Solo i NOMI (pochi MB): le impronte restano sul disco e le legge il processo dei modelli quando serve."""
     fn, fj = _tge_file()
     try:
-        E, nomi = np.load(fn), json.load(open(fj, encoding="utf-8"))
-        n = min(len(E), len(nomi))
-        E, nomi = E[:n], nomi[:n]
+        nomi = json.load(open(fj, encoding="utf-8"))
+        righe = _righe_npy(fn)                              # solo l'intestazione
+        nomi = nomi[:righe]
     except (OSError, ValueError, EOFError):
-        E, nomi = None, []
-    _TGE.update(E=E, nomi=nomi, idx={k: i for i, k in enumerate(nomi)})
+        nomi = []
+    _TGE.update(nomi=nomi, idx={k: i for i, k in enumerate(nomi)}, righe=len(nomi))
 
 
-def _tge_salva():
+def _tge_aggiungi(nuovi_e, nuovi_n):
+    """In coda al file: si legge, si aggiunge, si riscrive (al massimo una volta al minuto)."""
     fn, fj = _tge_file()
     try:
-        np.save(fn[:-4] + ".tmp.npy", _TGE["E"])
+        E = np.load(fn)[:len(_TGE["nomi"])] if _TGE["nomi"] else np.zeros((0, nuovi_e[0].shape[1]), np.float16)
+        E = np.vstack([E] + nuovi_e)
+        nomi = _TGE["nomi"] + nuovi_n
+        np.save(fn[:-4] + ".tmp.npy", E)
         with open(fj + ".tmp", "w", encoding="utf-8") as fh:
-            json.dump(_TGE["nomi"], fh)
-        os.replace(fn[:-4] + ".tmp.npy", fn)                # prima le impronte: chi legge usa il più corto dei due
+            json.dump(nomi, fh)
+        del E
+        # prima le impronte: chi legge usa il più corto dei due. Su Windows il file non si sostituisce mentre qualcuno
+        # lo sta leggendo (il processo dei modelli, l'antivirus): si riprova per qualche secondo
+        for prova in range(20):
+            try:
+                os.replace(fn[:-4] + ".tmp.npy", fn)
+                break
+            except PermissionError:
+                if prova == 19:
+                    raise
+                time.sleep(0.5)
         os.replace(fj + ".tmp", fj)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         print("telegram: impronte non salvate", e, flush=True)
+        return
+    with _TGE_LOCK:
+        _TGE.update(nomi=nomi, idx={n: i for i, n in enumerate(nomi)}, righe=len(nomi))
 
 
 def _tg_min_di(x):
@@ -4116,7 +4262,7 @@ def _tg_min_di(x):
 
 def _tge_lavoro():
     try:
-        if _TGE["E"] is None and not _TGE["nomi"]:
+        if not _TGE["nomi"]:
             _tge_carica()
         quando = {}                                         # miniatura -> data del messaggio più recente
         for x in list(TG._INDICE["file"].values()):
@@ -4128,58 +4274,23 @@ def _tge_lavoro():
         if not da_fare:
             return
         _TGE.update(fatti=0, totale=len(da_fare))
-        import torch
-        from concurrent.futures import ThreadPoolExecutor
-        from PIL import Image
-        emb_testo("disegno")                                # carica il modello, se non c'è ancora
-        m, _p, dev = _txt_model
-        B = 64 if dev == "cuda" else 1                      # sul processore una per volta: la ricerca aspetta ~2 s, non ~8
-        _TGE["cpu"] = dev != "cuda"
-        if dev != "cuda":                                   # solo processore: piano, il PC resta usabile
-            torch.set_num_threads(max(1, (os.cpu_count() or 4) // 4))
-
-        def apri(n):                                        # come il processore SigLIP: 384×384 bilineare
-            try:
-                im = Image.open(TG.file_min(n))
-                im.draft("RGB", (384, 384))
-                return np.asarray(im.convert("RGB").resize((384, 384), Image.BILINEAR))
-            except Exception:
-                return None
+        import modelli
+        cpu = modelli.dispositivo() != "cuda"
+        _TGE["cpu"] = cpu
+        B = 1 if cpu else 64                                # processore: una per volta, piano (il PC resta usabile)
         nuovi_e, nuovi_n, salvato = [], [], time.time()
-        with ThreadPoolExecutor(6) as ex:
-            blocchi = [da_fare[i:i + B] for i in range(0, len(da_fare), B)]
-            dopo = [ex.submit(apri, n) for n in blocchi[0]]
-            for k, bl in enumerate(blocchi):
-                imm = [f.result() for f in dopo]
-                if k + 1 < len(blocchi):                    # il blocco dopo si prepara mentre lavora la scheda video
-                    dopo = [ex.submit(apri, n) for n in blocchi[k + 1]]
-                ok = [(n, a) for n, a in zip(bl, imm) if a is not None]
-                if ok:
-                    x = torch.from_numpy(np.stack([a for _n, a in ok])).to(dev).permute(0, 3, 1, 2)
-                    for _ in range(100):                    # una ricerca in arrivo passa davanti (max ~10 s)
-                        if not _TGE["chiede"]:
-                            break
-                        time.sleep(0.1)
-                    # scheda video: un blocco per volta col modello (~0,5 s). Processore: senza lucchetto, così la ricerca
-                    # (0,2 s) non aspetta i ~3 s di un'immagine; due calcoli insieme sullo stesso modello vanno bene
-                    import contextlib
-                    with _txt_lock if dev == "cuda" else contextlib.nullcontext():
-                        with torch.no_grad():
-                            o = m.get_image_features(pixel_values=x.to(m.dtype).div_(127.5).sub_(1))
-                    o = o if torch.is_tensor(o) else (o.pooler_output if getattr(o, "pooler_output", None) is not None else o[0])
-                    v = o.float().cpu().numpy()
-                    nuovi_e.append((v / np.linalg.norm(v, axis=1, keepdims=True)).astype(np.float16))
-                    nuovi_n += [n for n, _a in ok]
-                _TGE["fatti"] += len(bl)
-                if dev != "cuda":
-                    time.sleep(0.5)
-                if nuovi_n and (time.time() - salvato > 60 or k + 1 == len(blocchi)):
-                    with _TGE_LOCK:
-                        E = np.vstack(([_TGE["E"]] if _TGE["E"] is not None else []) + nuovi_e)
-                        nomi = _TGE["nomi"] + nuovi_n
-                        _TGE.update(E=E, nomi=nomi, idx={n: i for i, n in enumerate(nomi)})
-                    _tge_salva()
-                    nuovi_e, nuovi_n, salvato = [], [], time.time()
+        for k in range(0, len(da_fare), B):
+            bl = da_fare[k:k + B]
+            ok, v = modelli.file([TG.file_min(n) for n in bl])
+            if ok:
+                nuovi_e.append(v)
+                nuovi_n += [bl[j] for j in ok]
+            _TGE["fatti"] += len(bl)
+            if cpu:
+                time.sleep(0.5)
+            if nuovi_n and (time.time() - salvato > 60 or k + B >= len(da_fare)):
+                _tge_aggiungi(nuovi_e, nuovi_n)
+                nuovi_e, nuovi_n, salvato = [], [], time.time()
     except Exception as e:
         print("telegram: ricerca per significato non preparata", e, flush=True)
     finally:
@@ -4188,36 +4299,37 @@ def _tge_lavoro():
 
 def tg_significato_avvia():
     """Impronte delle miniature nuove, in sottofondo (controllo al massimo ogni 2 minuti)."""
-    if TG is None or _TGE["attivo"] or time.time() - _TGE["provato"] < 120 or not TG._INDICE["file"]:
+    if TG is None or _TGE["attivo"] or time.time() - _TGE["provato"] < 120 or not TG.caricato() or not TG._INDICE["file"]:
         return
     _TGE.update(attivo=True, provato=time.time())
     threading.Thread(target=_tge_lavoro, daemon=True).start()
 
 
 def _tg_punteggi(voci, v):
-    """Coseno di ogni voce con il vettore v (−1 se la sua miniatura non ha ancora l'impronta)."""
-    with _TGE_LOCK:
-        E, idx = _TGE["E"], _TGE["idx"]
-    if E is None or not len(E):
+    """Coseno di ogni voce con il vettore v (−1 se la sua miniatura non ha ancora l'impronta). Il calcolo lo fa il
+    processo dei modelli (sulla scheda video le impronte restano lì finché lui vive)."""
+    if not _TGE["righe"]:
         return None, None
-    ch = (id(voci), len(E))
+    with _TGE_LOCK:
+        idx, righe = _TGE["idx"], _TGE["righe"]
+    ch = (id(voci), righe)
     if _TGL.get("eidx_k") != ch:
         _TGL["eidx"] = np.array([idx.get(x["_min"], -1) if x["_min"] else -1 for x in voci])
         _TGL["eidx_k"] = ch
     ei = _TGL["eidx"]
-    s = None
-    if _txt_model is not None and _txt_model[2] == "cuda":    # sulla scheda video: ~10 ms invece di ~0,5 s
-        try:
-            import torch
-            if _TGE.get("gpu_n") != len(E):
-                _TGE["gpu"] = torch.from_numpy(np.ascontiguousarray(E)).to("cuda")
-                _TGE["gpu_n"] = len(E)
-            s = (_TGE["gpu"] @ torch.from_numpy(np.asarray(v, np.float16)).to("cuda")).float().cpu().numpy()
-        except Exception as e:
-            print("telegram: confronto sulla scheda video", e, flush=True)
-    if s is None:                                           # a pezzi: niente copia float32 intera (~700 MB)
-        s = np.concatenate([E[i:i + 20000].astype(np.float32) @ v for i in range(0, len(E), 20000)])
+    import modelli
+    s = np.asarray(modelli.punteggi(_tge_file()[0], np.asarray(v, np.float32)))[:righe]
+    ei = np.where(ei < len(s), ei, -1)
     return np.where(ei >= 0, s[np.maximum(ei, 0)], -1.0), s
+
+
+def _tge_riga(e):
+    """Impronta di una miniatura già calcolata (per «Simili a questo»): una riga letta dal file, senza caricarlo."""
+    with open(_tge_file()[0], "rb") as fh:                 # niente mmap: il file deve restare sostituibile
+        ver = np.lib.format.read_magic(fh)
+        forma, _o, tipo = (np.lib.format.read_array_header_1_0 if ver == (1, 0) else np.lib.format.read_array_header_2_0)(fh)
+        fh.seek(fh.tell() + e * forma[1] * tipo.itemsize)
+        return np.frombuffer(fh.read(forma[1] * tipo.itemsize), tipo).astype(np.float32)
 
 
 # Ricerca nel nome in più lingue (i gruppi sono brasiliani, spagnoli, russi…): ogni parola della ricerca che è un
@@ -4331,21 +4443,18 @@ def tg_lista(p):
         j = None
         if simili.startswith("lib:"):                       # un disegno della libreria: le sue versioni su Telegram
             i = int(simili[4:] or -1)
-            if EMB is not None and 0 <= i < _n_emb and float(np.abs(EMB[i]).sum()) > 0:
-                sv, _s = _tg_punteggi(voci, EMB[i].astype(np.float32))
+            r = emb_riga(i)
+            if r is not None:
+                sv, _s = _tg_punteggi(voci, r)
         else:
             j = next((k for k, x in enumerate(voci) if x["id"] == simili), None)
             e = _TGE["idx"].get(voci[j]["_min"]) if j is not None and voci[j]["_min"] else None
             if e is not None:
-                sv, _s = _tg_punteggi(voci, _TGE["E"][e].astype(np.float32))
+                sv, _s = _tg_punteggi(voci, _tge_riga(e))
             elif j is not None and voci[j]["_min"] and os.path.exists(TG.file_min(voci[j]["_min"])):
                 try:                                        # impronta non ancora pronta: solo la sua, adesso (1-3 s)
                     from PIL import Image
-                    _TGE["chiede"] += 1
-                    try:
-                        sv, _s = _tg_punteggi(voci, emb_immagine(Image.open(TG.file_min(voci[j]["_min"]))))
-                    finally:
-                        _TGE["chiede"] -= 1
+                    sv, _s = _tg_punteggi(voci, emb_immagine(Image.open(TG.file_min(voci[j]["_min"]))))
                 except Exception as ex:
                     print("telegram: simili", ex, flush=True)
         if sv is not None:
@@ -4381,11 +4490,7 @@ def tg_lista(p):
             if " ".join(q) not in eq:
                 if len(eq) > 50:
                     eq.clear()
-                _TGE["chiede"] += 1
-                try:
-                    eq[" ".join(q)] = emb_testo(" ".join(q))
-                finally:
-                    _TGE["chiede"] -= 1
+                eq[" ".join(q)] = emb_testo(" ".join(q))
             sv, s = _tg_punteggi(voci, eq[" ".join(q)])
         except Exception as e:                              # senza modello resta la ricerca per nome
             print("telegram: ricerca per significato", e, flush=True)
@@ -4458,6 +4563,54 @@ def tg_lista(p):
             "significato": sv is not None, "pronti": len(_TGE["nomi"]), "novita": novita}
 
 
+def _custode_memoria():
+    """Ogni minuto: libera quello che non serve più (OpenHoop resta aperto per giorni).
+    - indice di Telegram (~800 MB) ed elenco per la pagina: dopo 10 minuti senza uso, se non c'è lavoro in corso;
+    - impronte della libreria per la ricerca per significato (~900 MB): dopo 10 minuti senza uso;
+    - processi delle miniature della libreria: dopo 5 minuti senza miniature da fare (ripartono da soli).
+    I modelli (SigLIP, traduzione) stanno in un processo che si chiude da solo (modelli.py)."""
+    global POOL
+    import gc
+    while True:
+        time.sleep(int(os.environ.get("OPENHOOP_CUSTODE_S") or 60))
+        try:
+            if TG is not None and TG.caricato() and time.time() - TG.USATO[0] > int(os.environ.get("OPENHOOP_TG_INATTIVO") or 600) and not TG.STATO["attivo"] \
+                    and not _TG_LAVORA["attivo"] and not _TG_UG["attivo"] and not _TGE["attivo"]:
+                with _TGL_LOCK:
+                    for k in ("voci", "gruppi"):
+                        _TGL[k] = []
+                    for k in ("testo", "inizi", "eidx", "eidx_k", "testo_k", "nomi_q", "emb_q"):
+                        _TGL.pop(k, None)
+                    _TGL["chiave"] = None
+                with _TG_UG_LOCK:
+                    if not _TG_UG["attivo"]:
+                        # confronto con la libreria e quello che usa: si rileggono dal disco quando servono. Restando
+                        # in memoria tenevano occupata anche quella dell'indice (oggetti mescolati: ~850 MB non resi)
+                        _TG_UG["d"] = None
+                        _TG_SORG.update(t=None, d={})
+                        _PER_PERCORSO.clear()
+                        if not _IMP_STATO["attivo"]:
+                            with _FIRME_LOCK:
+                                _FIRME.clear()
+                                _FIRME_DISCO.clear()
+                if TG.rilascia():
+                    print("memoria: indice di Telegram rilasciato (si ricarica quando serve)", flush=True)
+                gc.collect()
+                try:                                        # Windows: restituisce al sistema la memoria libera del CRT
+                    import ctypes
+                    ctypes.CDLL("ucrtbase")._heapmin()
+                except Exception:
+                    pass
+            if EMB is not None and time.time() - _EMB_USATO[0] > int(os.environ.get("OPENHOOP_TG_INATTIVO") or 600) and emb_rilascia():
+                print("memoria: impronte della libreria rilasciate (si ricaricano quando servono)", flush=True)
+                gc.collect()
+            if POOL is not None and not _IN_CORSO and time.time() - _POOL_USATO[0] > 300 and getattr(POOL, "_processes", None):
+                vecchio, POOL = POOL, _nuovo_pool()             # il nuovo non apre processi finché non serve
+                vecchio.shutdown(wait=False, cancel_futures=True)
+        except Exception as e:
+            print("memoria:", e, flush=True)
+
+
 def tg_azione(azione, b):
     if TG is None or not TG.disponibile():
         raise ValueError(tr("Manca il modulo Telegram: aggiorna OpenHoop o reinstallalo"))
@@ -4479,6 +4632,7 @@ def tg_azione(azione, b):
     if azione == "scansiona":
         return {"ok": TG.scansiona()}
     if azione == "metti":
+        TG.assicura()
         ids = [str(k) for k in (b.get("ids") or [b.get("id")]) if k]
         with _TG_LOCK:
             avvia = not _TG_LAVORA["attivo"]
@@ -5397,7 +5551,7 @@ class H(BaseHTTPRequestHandler):
                         aut[AUTORE[n_]] = aut.get(AUTORE[n_], 0) + 1
                 return self._send(200, {"tot": len(DATI) - len(TOLTI), "temi": temi, "autori": aut, "telaio": TELAI[-1], "telai": TELAI,
                                         "conta_telai": conta_telai(), "formato": FORMATO,
-                                        "clip": EMB is not None, "clip_n": _n_emb})
+                                        "clip": bool(_n_emb), "clip_n": _n_emb})
             if u.path == "/api/cerca":
                 r = cerca(p)
                 for v in r["items"][:240]:                            # comincia subito a disegnare la pagina
@@ -5416,7 +5570,7 @@ class H(BaseHTTPRequestHandler):
                 v["patch_di"] = {"i": IDX[_o], "nome": NOMI[IDX[_o]]} if _o in IDX else None
                 v["allegati"] = allegati_di(i)
                 v["colori_var"] = colori_di(i)
-                v.update(percorso=DATI[i][0], seq=DATI[i][7] if len(DATI[i]) > 7 else [], simili=EMB is not None and i < _n_emb, n_serie=sum(1 for j in serie_di(i) if j not in TOLTI),
+                v.update(percorso=DATI[i][0], seq=DATI[i][7] if len(DATI[i]) > 7 else [], simili=i < _n_emb, n_serie=sum(1 for j in serie_di(i) if j not in TOLTI),
                          varianti=[{"i": j, "nome": NOMI[j], "w": DATI[j][2], "h": DATI[j][3], "tel": telaio_min(DATI[j][2], DATI[j][3])}
                                    for j in GRUPPO.get(VAR.get(i), [])],
                          fili=info_fili(i), kit=KIT,
@@ -5868,11 +6022,6 @@ if __name__ == "__main__":
     POOL = _nuovo_pool()
     prepara_colori()
     calcola_fili()
-    try:                                                    # modello di traduzione per «Cerca disegni gratis»
-        import cerca_svg
-        cerca_svg.precarica()
-    except Exception as e:
-        print("traduzione non disponibile:", e)
     # dal telefono (Impostazioni → Telefono): anche sulla rete di casa e su Tailscale, con la chiave (telefono.py)
     ASCOLTO_RETE = tel_attivo()
     for _prova_porta in range(40):                          # dopo un riavvio la porta può essere ancora occupata
@@ -5897,23 +6046,17 @@ if __name__ == "__main__":
                         print("controllo aggiornamenti non riuscito:", e, flush=True)
                 time.sleep(6 * 3600)
         threading.Thread(target=_agg_avvio, daemon=True).start()
-    print(f"OpenHoop: {url}  ({len(DATI)} disegni, CLIP {'sì' if EMB is not None else 'no'}"
+    print(f"OpenHoop: {url}  ({len(DATI)} disegni, CLIP {_n_emb or 'no'}"
           f"{', primo avvio' if PRIMO_AVVIO else ''})", flush=True)
     if not PRIMO_AVVIO:
         threading.Thread(target=carica_tolti, daemon=True).start()
         if TG is not None:
             def _tg_avvio():
-                TG.carica()                                 # file già trovati nei gruppi Telegram
+                # niente in memoria all'avvio: indice Telegram e modelli si caricano quando servono
                 try:
-                    tg_voci()                               # elenco pronto prima che la pagina lo chieda (~6 s)
-                    _tge_carica()
-                    if TG._INDICE["file"]:                  # modelli pronti prima della prima ricerca (~30 s a freddo)
-                        emb_testo("disegno")
-                        import cerca_svg as CS
-                        CS.imposta_cache(os.path.join(CAT, "traduzioni.json"))
-                        CS.precarica()
+                    _tge_carica()                           # solo i nomi delle miniature già pronte (pochi MB)
                 except Exception as e:
-                    print("telegram: elenco non preparato", e, flush=True)
+                    print("telegram: ricerca per significato", e, flush=True)
             threading.Thread(target=_tg_avvio, daemon=True).start()
 
             def _tg_da_solo():
@@ -5929,6 +6072,7 @@ if __name__ == "__main__":
                         print("telegram: ricerca automatica", e, flush=True)
                     time.sleep(1800)
             threading.Thread(target=_tg_da_solo, daemon=True).start()
+        threading.Thread(target=_custode_memoria, daemon=True).start()
         imp_riprendi()                                     # importazione interrotta da un riavvio: riparte
     if clip_da_fare():                                      # ricerca per significato: si prepara da sola
         try:

@@ -152,13 +152,21 @@ def _modello():
 
 
 def precarica():
-    """Carica il modello in sottofondo all'avvio, così la prima ricerca non aspetta ~10-30 s."""
+    """(Non più usata dal programma: il modello si carica quando serve, nel processo dei modelli.)"""
     if not MODELLO_TRAD:
         return
     threading.Thread(target=lambda: _prova(lambda _: _modello(), None), daemon=True).start()
 
 
 def _traduci_modello(testo):
+    """Nel processo dei modelli (modelli.py): si chiude da solo quando non serve, così il modello di traduzione
+    (~300 MB) non resta in memoria. Senza quel modulo (uso da riga di comando) come prima, qui."""
+    try:
+        import modelli
+    except ImportError:
+        modelli = None
+    if modelli is not None:
+        return modelli.traduci(MODELLO_TRAD, testo)
     import torch
     tok, m = _modello()
     with _TRAD_LOCK, torch.no_grad():

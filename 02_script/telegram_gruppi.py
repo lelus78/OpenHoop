@@ -46,6 +46,7 @@ SESSIONE = os.path.join(DIR, 'sessione')
 F_CRED = os.path.join(DIR, 'credenziali.json')
 F_IMP = os.path.join(DIR, 'impostazioni.json')
 F_INDICE = os.path.join(DIR, 'indice.json')
+F_RIASSUNTO = os.path.join(DIR, 'indice_riassunto.json')
 
 # formati da ricamo (gli stessi di riordina.FORMATI, più quelli che si trovano spesso nei gruppi) + archivi
 RICAMO = {'.pes', '.dst', '.jef', '.exp', '.vp3', '.xxx', '.hus', '.vip', '.sew', '.pec', '.pcs', '.shv', '.jpx',
@@ -98,7 +99,12 @@ if __import__('multiprocessing').current_process().name == 'MainProcess':
 _LOOP = None
 _CLIENT = {'c': None, 'utente': '', 'telefono': ''}
 _BLOCCO = threading.Lock()
-_INDICE = {'file': {}, 'ultimo': {}, 'aggiornato': 0, 'riprova': 0}
+_INDICE = {'file': {}, 'ultimo': {}, 'aggiornato': 0, 'riprova': 0, 'caricato': False, 'n': 0}
+# L'indice (~200 MB su disco, ~800 MB in memoria) si carica solo quando serve (pagina Telegram, lettura, «Metti in
+# libreria») e il programma lo rilascia dopo un po' che nessuno lo usa (rilascia()). Data dell'ultima lettura e numero
+# di file stanno anche in F_RIASSUNTO (pochi byte): la ricerca automatica e lo stato non devono caricarlo.
+USATO = [0.0]
+_CARICA_LOCK = threading.Lock()
 RIPROVA = 2          # alzandolo, le anteprime fallite (da archivio e foto del lavoro) si riprovano una volta
 LIMITE_PEZZO = 120   # secondi: un pezzo di file che non arriva (DC lontano che si scollega) si salta
 _DENTRO = {}   # id file -> contenuto letto prima che l'indice venisse rifatto
@@ -152,7 +158,16 @@ def _scrivi_json(p, dati):
 
 
 def carica():
-    d = _leggi_json(F_INDICE, {})
+    d = _leggi_json(F_INDICE, None)
+    for i in range(10):                  # file tenuto un attimo dall'antivirus: si riprova, MAI considerarlo vuoto
+        if d is not None or not os.path.exists(F_INDICE):
+            break
+        time.sleep(0.5 * (i + 1))
+        d = _leggi_json(F_INDICE, None)
+    if d is None:
+        if os.path.exists(F_INDICE):
+            raise RuntimeError('indice di Telegram illeggibile: riprova tra poco')
+        d = {}
     rifare = d.get('versione') != VERSIONE_INDICE
     if rifare and not _registro_completo():
         # manca il registro (prima volta): si tiene l'elenco vecchio finché la lettura non lo ricostruisce
@@ -165,6 +180,7 @@ def carica():
         d = {**d, 'file': {}}
     _INDICE.update(file=d.get('file', {}), ultimo=d.get('ultimo', {}), aggiornato=d.get('aggiornato', 0),
                    riprova=d.get('riprova', 0))
+    _INDICE['caricato'] = True          # da qui si può salvare (ricalcola salva l'indice rifatto)
     if _INDICE['riprova'] < RIPROVA:
         # fino alla 1.0.19 le anteprime da zip/rar/7z usavano messaggi letti ore prima: «file reference
         # expired» su quasi tutti, segnati come fatti. Si riprovano una volta.
@@ -180,6 +196,37 @@ def carica():
     if rifare and ricalcola():          # dal registro, senza Telegram
         _DENTRO.clear()
     MODIFICHE[0] += 1                   # indice (ri)caricato: l'elenco per la pagina si rifà (prima restava quello vecchio)
+    _INDICE.update(caricato=True, n=len(_INDICE['file']))
+
+
+def caricato():
+    return _INDICE['caricato']
+
+
+def assicura():
+    """L'indice in memoria (si carica la prima volta che serve: 1-3 s)."""
+    USATO[0] = time.time()
+    if not _INDICE['caricato']:
+        with _CARICA_LOCK:
+            if not _INDICE['caricato']:
+                carica()
+
+
+def rilascia():
+    """Libera la memoria dell'indice (lo chiama il programma dopo un po' che nessuno lo usa). Mai durante una lettura
+    o uno scaricamento."""
+    if STATO['attivo'] or SCARICO.get('nome'):
+        return False
+    with _CARICA_LOCK:
+        if not _INDICE['caricato']:
+            return False
+        _INDICE.update(file={}, caricato=False)
+        _DENTRO.clear()
+        _MSG.clear()
+        MODIFICHE[0] += 1
+    import gc
+    gc.collect()
+    return True
 
 
 def _ripara_disegni():
@@ -282,7 +329,7 @@ async def _a_stato():
 def stato():
     out = {'disponibile': disponibile(), 'credenziali': bool(credenziali()), 'connesso': False, 'utente': '',
            'gruppi': impostazioni()['gruppi'], 'lavoro': STATO, 'scarico': SCARICO,
-           'file': len(_INDICE['file']), 'aggiornato': _INDICE['aggiornato']}
+           'file': len(_INDICE['file']) if _INDICE['caricato'] else _INDICE['n'], 'aggiornato': _INDICE['aggiornato']}
     if out['disponibile'] and out['credenziali']:
         try:
             out['connesso'] = _esegui(_a_stato(), 30)
@@ -905,6 +952,8 @@ async def _anteprime_ricamo(c):
 
 
 def pulisci_min():
+    if not _INDICE['caricato'] or not _INDICE['file']:
+        return                           # con l'indice non caricato cancellerebbe tutte le anteprime
     # anche il disegno dai punti: quando la copertina è la foto del lavoro, il disegno non è la «miniatura»
     # (fino alla 1.0.30 si cancellava: ~50.000 disegni persi, vedi _ripara_disegni)
     usate = {os.path.basename(x[k]) for x in _INDICE['file'].values() for k in ('miniatura', 'disegno') if x.get(k)}
@@ -929,7 +978,14 @@ def _su_fondo(im):
 
 
 def _salva_indice():
+    if not _INDICE['caricato']:
+        return                           # MAI scrivere un indice non caricato (sarebbe vuoto sopra quello vero)
     MODIFICHE[0] += 1
+    _INDICE['n'] = len(_INDICE['file'])
+    try:
+        _scrivi_json(F_RIASSUNTO, {'aggiornato': _INDICE['aggiornato'], 'n': _INDICE['n']})
+    except OSError:
+        pass
     _scrivi_json(F_INDICE, {'versione': VERSIONE_INDICE, 'file': _INDICE['file'], 'ultimo': _INDICE['ultimo'], 'aggiornato': _INDICE['aggiornato'],
                            'riprova': _INDICE.get('riprova', 0)})
 
@@ -967,6 +1023,7 @@ def scansiona(dopo=None):
 
     def lavoro():
         try:
+            assicura()
             with _BLOCCO:
                 _esegui(f(), None)
                 _INDICE['aggiornato'] = time.time()
@@ -976,6 +1033,13 @@ def scansiona(dopo=None):
             print('scansione telegram:', e, flush=True)
         finally:
             STATO.update(attivo=False, fase='')
+            USATO[0] = time.time()
+            if _POOL:                    # i processi del disegno (cpu-2) non restano aperti dopo la lettura
+                try:
+                    _POOL[0].shutdown(wait=False, cancel_futures=True)
+                except Exception:
+                    pass
+                _POOL.clear()
             if dopo:
                 dopo()
     threading.Thread(target=lavoro, daemon=True).start()
@@ -1550,6 +1614,7 @@ def elenco(norme_libreria=(), uguale=None):
     'parte' = archivio con più disegni: quello controllato ce l'hai, gli altri forse no;
     'nome'  = non si è potuto controllare il disegno, ma in libreria c'è un file con lo stesso nome;
     ''      = non ce l'hai (o non lo si sa)."""
+    assicura()
     out, visti = [], {}
     for x in sorted(_INDICE['file'].values(), key=lambda x: -x['data']):
         doppio = (x['nome'].lower(), x['byte'])            # stesso file in più gruppi: uno solo
@@ -1588,6 +1653,7 @@ def file_min(nome):
 # ---------- scaricare (poi il server lo passa all'importazione: zip, rar e doppioni li gestisce lei)
 
 def scarica(k):
+    assicura()
     x = _INDICE['file'].get(k)
     if not x:
         raise KeyError('file non trovato')
@@ -1619,6 +1685,7 @@ def scarica(k):
 
 
 def segna_in_libreria(k, esito):
+    assicura()
     x = _INDICE['file'].get(k)
     if x:
         x['in_libreria'] = esito
@@ -1631,6 +1698,7 @@ DIR_GRANDI = os.path.join(DIR, 'grandi')
 def foto_grande(k, msg_id=0, lato=2600):
     """Foto del lavoro (msg_id: un'altra foto dello stesso album), scaricata solo quando serve e poi in cache.
     lato 2600 per lo zoom, 520 per la striscia delle miniature."""
+    assicura()
     x = _INDICE['file'].get(k)
     if not x:
         return None
@@ -1665,6 +1733,7 @@ def foto_grande(k, msg_id=0, lato=2600):
 
 
 def apri_in_telegram(k):
+    assicura()
     x = _INDICE['file'].get(k)
     if x and x.get('link'):
         os.startfile(x['link'])
@@ -1674,6 +1743,6 @@ def apri_in_telegram(k):
 
 # solo nel programma: i processi che disegnano le anteprime importano questo file e caricavano anche loro
 # l'indice da 200 MB (14 processi = ~14 GB e secondi di processore buttati) e aprivano telegram.log
-import multiprocessing as _mp
-if _mp.current_process().name == 'MainProcess':
-    carica()
+# all'avvio solo il riassunto (data dell'ultima lettura, numero di file): l'indice vero quando serve
+_r = _leggi_json(F_RIASSUNTO, {})
+_INDICE.update(aggiornato=_r.get('aggiornato', 0), n=_r.get('n', 0))

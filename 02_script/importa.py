@@ -369,6 +369,28 @@ def _cambi(bl):
     return sum(1 for a, b in zip(bl, bl[1:]) if a["colore"] != b["colore"])
 
 
+
+def priorita_bassa():
+    """Per i processi di calcolo in sottofondo: il PC resta reattivo (Windows: sotto la normale)."""
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+    except Exception:
+        try:
+            os.nice(5)
+        except Exception:
+            pass
+
+
+def firma_file(percorso):
+    """Firma 8×8 di un file da ricamo (None se non si legge): per i processi in parallelo del catalogo."""
+    try:
+        import pyembroidery
+        return firma(pyembroidery.read(percorso))
+    except Exception:
+        return None
+
+
 def firma(pat):
     """Densità dei punti su una griglia 8×8 (come riordina.py)."""
     x0, y0, x1, y1 = pat.bounds()
